@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { fetchIntakeAttention, fetchIntakePackets, type IntakeDocument, type IntakePacket } from '@/lib/lcpIntake';
 import { useAuth } from '@/auth/AuthContext';
 import { RoomSopsButton } from '@/components/documents/RoomSops';
 import {
@@ -158,6 +159,8 @@ export function LcpRoom() {
   const [complianceFollowUpNotes, setComplianceFollowUpNotes] = useState<ComplianceNote[]>([]);
   const [allGoals, setAllGoals] = useState<Goal[]>([]);
   const [tocRequests, setTocRequests] = useState<LcpMoveInRequest[]>([]);
+  const [intakeAttention, setIntakeAttention] = useState<IntakeDocument[]>([]);
+  const [intakePackets, setIntakePackets] = useState<IntakePacket[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -235,6 +238,10 @@ export function LcpRoom() {
       setPastLoaded(true);
       setOutcomeCheckins(checkins);
       setCheckinMilestones(milestones);
+      // Intake-form signals (0238) -- both fetchers return [] if it isn't applied yet.
+      const [ia, ip] = await Promise.all([fetchIntakeAttention(), fetchIntakePackets()]);
+      setIntakeAttention(ia);
+      setIntakePackets(ip);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load LifeChange data.');
     } finally {
@@ -368,6 +375,8 @@ export function LcpRoom() {
           goals={allGoals}
           tocRequests={tocRequests}
           checkinReminders={checkinReminders}
+          intakeAttention={intakeAttention}
+          intakePackets={intakePackets}
           currentUserId={profile?.id ?? ''}
           onOpenFamily={openFamily}
           onGoToSessionLog={() => setTab('session-log')}

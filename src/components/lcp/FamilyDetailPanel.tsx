@@ -91,13 +91,14 @@ import { ComplianceLabelPicker } from './ComplianceLabelPicker';
 import { LabelPill } from '@/components/LabelPill';
 import { RichTextField, RichOrPlainView } from './RichText';
 import { currentConsentFor, isClearedToPublish, type StoryLayer2Consent } from '@/lib/stories';
+import { IntakeFormsSection } from './IntakeFormsSection';
 
 export type FamilyDetailTab = 'general' | 'children' | 'consent' | 'progress' | 'finance' | 'compliance' | 'goals' | 'homework' | 'messages' | 'notes';
 type Tab = FamilyDetailTab;
 const TABS: { key: Tab; label: string }[] = [
   { key: 'general', label: 'General Info' },
   { key: 'children', label: 'Children' },
-  { key: 'consent', label: 'Consent' },
+  { key: 'consent', label: 'Forms & Consent' },
   { key: 'progress', label: 'Progress' },
   { key: 'finance', label: 'Finance' },
   { key: 'compliance', label: 'Compliance' },
@@ -261,7 +262,10 @@ export function FamilyDetailPanel({
         />
       )}
       {tab === 'consent' && (
-        <ConsentTab adult={householdAdult} consents={consents} />
+        <>
+          <IntakeFormsSection family={family} participantName={householdAdult?.full_name ?? family.display_name} />
+          <ConsentTab adult={householdAdult} consents={consents} />
+        </>
       )}
       {tab === 'progress' && (
         <ProgressTab

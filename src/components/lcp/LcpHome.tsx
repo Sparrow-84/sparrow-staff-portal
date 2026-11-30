@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { IntakeDocument, IntakePacket } from '@/lib/lcpIntake';
 import {
   familyDisplayName,
   fetchMaterialsPreppedSessionIds,
@@ -43,6 +44,8 @@ interface Props {
   goals: Goal[];
   tocRequests: LcpMoveInRequest[];
   checkinReminders: { family: Family; label: string; dueDateIso: string }[];
+  intakeAttention: IntakeDocument[];
+  intakePackets: IntakePacket[];
   currentUserId: string;
   onOpenFamily: (familyId: string, tab?: FamilyDetailTab) => void;
   onGoToSessionLog: () => void;
@@ -64,6 +67,8 @@ export function LcpHome({
   goals,
   tocRequests,
   checkinReminders,
+  intakeAttention,
+  intakePackets,
   currentUserId,
   onOpenFamily,
   onGoToSessionLog,
@@ -194,6 +199,10 @@ export function LcpHome({
     onOpenFamily(request.family_id, 'general');
   }
 
+  const packetFor = (key: string) => intakePackets.find((p) => p.key === key);
+  const intakeCountersign = intakeAttention.filter((d) => d.status === 'waiting_countersigner');
+  const intakeProblems = intakeAttention.filter((d) => d.status !== 'waiting_countersigner');
+
   const totalOpen =
     unfiledSessions.length +
     tocRequests.length +
@@ -204,6 +213,7 @@ export function LcpHome({
     (canEditCurriculum ? curriculumNotes.length : 0) +
     pendingRedemptions.length +
     checkinReminders.length +
+    intakeAttention.length +
     (materialsNeedPrep ? 1 : 0);
 
   if (loading) return <p className="py-8 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">Loading…</p>;
@@ -253,6 +263,37 @@ export function LcpHome({
               detail="Session date has passed, no log was ever filed"
               cta="File it →"
               onClick={onGoToSessionLog}
+            />
+          ))}
+        </SignalCard>
+      )}
+
+      {intakeCountersign.length > 0 && (
+        <SignalCard title="✍️ Intake forms waiting on a countersignature" count={intakeCountersign.length} tone="wait">
+          {intakeCountersign.map((d) => {
+            const p = packetFor(d.packet_key);
+            return (
+              <SignalRow
+                key={d.id}
+                who={`${familyName(d.family_id)} — ${p?.label ?? 'Intake form'}`}
+                detail={`Check the ${p?.countersigner_label ?? 'countersigner'} inbox for the email from Sparrow Systems via SignWell`}
+                cta="Open →"
+                onClick={() => onOpenFamily(d.family_id, 'consent')}
+              />
+            );
+          })}
+        </SignalCard>
+      )}
+
+      {intakeProblems.length > 0 && (
+        <SignalCard title="⚠️ Intake forms need attention" count={intakeProblems.length} tone="urgent">
+          {intakeProblems.map((d) => (
+            <SignalRow
+              key={d.id}
+              who={`${familyName(d.family_id)} — ${packetFor(d.packet_key)?.label ?? 'Intake form'}`}
+              detail={d.last_error ?? (d.status === 'declined' ? 'Declined in SignWell' : "Didn't send")}
+              cta="Open →"
+              onClick={() => onOpenFamily(d.family_id, 'consent')}
             />
           ))}
         </SignalCard>
