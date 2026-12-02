@@ -12,17 +12,19 @@ import {
   advanceFlipStatus,
   approveFlipForPurchasing,
   fetchFlipNewItems,
-  addFlipNewItem,
-  deleteFlipNewItem,
   submitHouseFlip,
   fetchSubLocations,
+  fetchAllLocations,
+  finishOnSite,
 } from '@/lib/inventory';
 import {
-  BATCH_CATEGORIES,
-  type InvHouseFlip, type InvFlipItemCheck,
-  type InvFlipLeaveBehind, type InvFlipNewItem, type InvSubLocation,
+  isOpenQuestion,
+  missingNewItemDetails,
+  type InvFlipMode, type InvHouseFlip, type InvFlipItemCheck,
+  type InvFlipLeaveBehind, type InvFlipNewItem, type InvSubLocation, type InvLocation,
 } from '@/lib/inventory-types';
 import { useRequiredFields } from '@/hooks/useRequiredFields';
+import { QuickFlipScreen, FollowUpScreen, FlipItemsSection } from './HouseFlipQuick';
 
 // Optional text field from a form → trimmed string or null. Safe when the
 // field isn't on screen (fd.get returns null) — calling .trim() on that
@@ -43,6 +45,8 @@ type LocalStep =
   | 'pending_shelly'
   | 'purchasing'
   | 'new_items'
+  | 'quick'
+  | 'follow_up'
   | 'submitted';
 
 // ── Main component ────────────────────────────────────────────────────────
@@ -65,6 +69,7 @@ export function HouseFlipWorkflow({
   const [leaveBehinds, setLeaveBehinds] = useState<InvFlipLeaveBehind[]>([]);
   const [newItems,     setNewItems]     = useState<InvFlipNewItem[]>([]);
   const [subLocs,      setSubLocs]      = useState<InvSubLocation[]>([]);
+  const [locations,    setLocations]    = useState<InvLocation[]>([]);
   const [err,          setErr]          = useState('');
   const [saving,       setSaving]       = useState(false);
 
@@ -83,7 +88,25 @@ export function HouseFlipWorkflow({
       const [sls] = await Promise.all([fetchSubLocations(locationId)]);
       setSubLocs(sls);
 
-      if (existing.status === 'walkthrough') {
+      if (existing.mode === 'quick' && existing.status === 'walkthrough') {
+        const [c, ni] = await Promise.all([
+          fetchFlipItemChecks(existing.id),
+          fetchFlipNewItems(existing.id),
+        ]);
+        setChecks(c);
+        setNewItems(ni);
+        setStep('quick');
+      } else if (existing.status === 'follow_up') {
+        const [c, ni, locs] = await Promise.all([
+          fetchFlipItemChecks(existing.id),
+          fetchFlipNewItems(existing.id),
+          fetchAllLocations(),
+        ]);
+        setChecks(c);
+        setNewItems(ni);
+        setLocations(locs);
+        setStep('follow_up');
+      } else if (existing.status === 'walkthrough') {
         const c = await fetchFlipItemChecks(existing.id);
         setChecks(c);
         setStep('walkthrough');
@@ -106,7 +129,11 @@ export function HouseFlipWorkflow({
       } else if (existing.status === 'purchasing') {
         setStep('purchasing');
       } else if (existing.status === 'new_items') {
-        const ni = await fetchFlipNewItems(existing.id);
+        const [c, ni] = await Promise.all([
+          fetchFlipItemChecks(existing.id),
+          fetchFlipNewItems(existing.id),
+        ]);
+        setChecks(c);
         setNewItems(ni);
         setStep('new_items');
       } else if (existing.status === 'submitted') {
@@ -122,11 +149,11 @@ export function HouseFlipWorkflow({
 
   // ── Start flip ─────────────────────────────────────────────────────────
 
-  async function handleStart() {
+  async function handleStart(mode: InvFlipMode) {
     setSaving(true);
     setErr('');
     try {
-      const newFlip = await startHouseFlip(locationId);
+      const newFlip = await startHouseFlip(locationId, mode);
       setFlip(newFlip);
       const [c, sls] = await Promise.all([
         fetchFlipItemChecks(newFlip.id),
@@ -134,7 +161,8 @@ export function HouseFlipWorkflow({
       ]);
       setChecks(c);
       setSubLocs(sls);
-      setStep('walkthrough');
+      setNewItems([]);
+      setStep(mode === 'quick' ? 'quick' : 'walkthrough');
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not start flip.');
     } finally {
@@ -184,11 +212,37 @@ export function HouseFlipWorkflow({
           }}
         />
       )}
+      {step === 'quick' && flip && (
+        <QuickFlipScreen
+          flipId={flip.id}
+          checks={checks}
+          setChecks={setChecks}
+          newItems={newItems}
+          setNewItems={setNewItems}
+          subLocs={subLocs}
+          onDoneOnSite={handleDoneOnSite}
+          saving={saving}
+        />
+      )}
+      {step === 'follow_up' && flip && (
+        <FollowUpScreen
+          flipId={flip.id}
+          locationId={locationId}
+          checks={checks}
+          setChecks={setChecks}
+          newItems={newItems}
+          setNewItems={setNewItems}
+          subLocs={subLocs}
+          locations={locations}
+          onFinish={handleSubmit}
+          saving={saving}
+        />
+      )}
       {step === 'confirm_missing' && flip && (
         <ConfirmMissingScreen
           checks={checks}
           setChecks={setChecks}
-          onConfirm={(missingIds) => handleConfirmMissing(missingIds)}
+          onConfirm={(missingIds, foundIds, notSureIds) => handleConfirmMissing(missingIds, foundIds, notSureIds)}
           onBack={() => setStep('walkthrough')}
           saving={saving}
         />
@@ -226,7 +280,8 @@ export function HouseFlipWorkflow({
           newItems={newItems}
           setNewItems={setNewItems}
           subLocs={subLocs}
-          onSubmit={handleSubmit}
+          hasOpenQuestions={checks.some(isOpenQuestion)}
+          onSubmit={handleGuidedSubmit}
           saving={saving}
         />
       )}
@@ -236,12 +291,55 @@ export function HouseFlipWorkflow({
 
   // ── Step handlers ──────────────────────────────────────────────────────
 
-  async function handleConfirmMissing(missingIds: string[]) {
+  async function handleDoneOnSite() {
     if (!flip) return;
     setSaving(true);
     setErr('');
     try {
-      await confirmMissingAndAdvance(flip.id, missingIds);
+      await finishOnSite(flip.id);
+      const [c, locs] = await Promise.all([
+        fetchFlipItemChecks(flip.id),
+        fetchAllLocations(),
+      ]);
+      setChecks(c);
+      setLocations(locs);
+      setStep('follow_up');
+      window.scrollTo({ top: 0 });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not save.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Guided flow's last step: straight to the register if nothing is open,
+   *  otherwise on to the follow-up list. */
+  async function handleGuidedSubmit() {
+    if (!flip) return;
+    const open = checks.some(isOpenQuestion) || newItems.some((ni) => missingNewItemDetails(ni).length > 0);
+    if (!open) { await handleSubmit(); return; }
+    setSaving(true);
+    setErr('');
+    try {
+      await advanceFlipStatus(flip.id, 'follow_up');
+      setLocations(await fetchAllLocations());
+      setStep('follow_up');
+      window.scrollTo({ top: 0 });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not continue.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleConfirmMissing(missingIds: string[], foundIds: string[] = [], notSureIds: string[] = []) {
+    if (!flip) return;
+    setSaving(true);
+    setErr('');
+    try {
+      await confirmMissingAndAdvance(flip.id, missingIds, foundIds, notSureIds);
+      const c = await fetchFlipItemChecks(flip.id);
+      setChecks(c);
       const [updatedFlip, lb] = await Promise.all([
         fetchActiveFlipForLocation(locationId),
         fetchFlipLeaveBehinds(flip.id),
@@ -321,28 +419,36 @@ function StartScreen({
   saving,
 }: {
   locationName: string;
-  onStart: () => void;
+  onStart: (mode: InvFlipMode) => void;
   saving: boolean;
 }) {
+  const optionCls =
+    'w-full rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 text-left hover:border-sparrow-green/50 transition disabled:opacity-50';
   return (
-    <div className="rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-6 text-center space-y-4">
+    <div className="space-y-4">
       <div>
         <h2 className="font-serif text-xl font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">
           Start House Flip
         </h2>
         <p className="text-sm text-sparrow-gray dark:text-sparrow-dark-gray mt-1">{locationName}</p>
       </div>
-      <p className="text-sm text-sparrow-gray dark:text-sparrow-dark-gray max-w-sm mx-auto">
-        This workflow walks you through an inventory audit before a new resident moves in.
-        You'll walk the house, log what was left behind, get supervisor sign-off, then record what came in.
-      </p>
-      <button
-        onClick={onStart}
-        disabled={saving}
-        className="rounded-lg bg-sparrow-green px-6 py-2.5 text-sm font-medium text-white hover:bg-sparrow-green/90 transition disabled:opacity-50"
-      >
-        {saving ? 'Starting…' : 'Start house flip'}
+
+      <button onClick={() => onStart('quick')} disabled={saving} className={optionCls}>
+        <p className="text-sm font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">Quick flip — I’m on site now</p>
+        <p className="text-sm text-sparrow-gray dark:text-sparrow-dark-gray mt-1">
+          One screen on your phone. Mark what’s here, add what’s new with just a name, and sort out the rest later.
+          Anything you’re not sure about goes on a list to check with LCP staff.
+        </p>
       </button>
+
+      <button onClick={() => onStart('guided')} disabled={saving} className={optionCls}>
+        <p className="text-sm font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">Guided flip — planned ahead</p>
+        <p className="text-sm text-sparrow-gray dark:text-sparrow-dark-gray mt-1">
+          Step by step: walk the house, log what was left behind, supervisor sign-off before buying, then record what came in.
+        </p>
+      </button>
+
+      {saving && <p className="text-sm text-sparrow-gray dark:text-sparrow-dark-gray">Starting…</p>}
     </div>
   );
 }
@@ -467,43 +573,44 @@ function WalkthroughScreen({
 
 function ConfirmMissingScreen({
   checks,
-  setChecks,
   onConfirm,
   onBack,
   saving,
 }: {
   checks: InvFlipItemCheck[];
   setChecks: React.Dispatch<React.SetStateAction<InvFlipItemCheck[]>>;
-  onConfirm: (missingIds: string[]) => void;
+  onConfirm: (missingIds: string[], foundIds: string[], notSureIds: string[]) => void;
   onBack: () => void;
   saving: boolean;
 }) {
-  const unchecked = checks.filter((c) => !c.checked_present);
-  // Local resolved state: null = unresolved, true = missing, false = found
-  const [resolved, setResolved] = useState<Record<string, boolean | null>>(
+  // Frozen at mount so "Found it" items stay on screen (and get saved).
+  const [unchecked] = useState(() => checks.filter((c) => !c.checked_present));
+  // Local answer per item: null = not answered yet.
+  type Ans = 'found' | 'missing' | 'not_sure' | null;
+  const [resolved, setResolved] = useState<Record<string, Ans>>(
     () => Object.fromEntries(unchecked.map((c) => [c.id, null])),
   );
 
-  function markMissing(id: string) {
-    setResolved((r) => ({ ...r, [id]: true }));
-  }
-
-  function markFound(id: string) {
-    setResolved((r) => ({ ...r, [id]: false }));
-    setChecks((prev) =>
-      prev.map((c) => c.id === id ? { ...c, checked_present: true } : c),
-    );
+  function mark(id: string, ans: Exclude<Ans, null>) {
+    setResolved((r) => ({ ...r, [id]: ans }));
   }
 
   const allResolved = unchecked.every((c) => resolved[c.id] !== null);
-  const missingIds  = unchecked.filter((c) => resolved[c.id] === true).map((c) => c.id);
+  const idsFor = (a: Ans) => unchecked.filter((c) => resolved[c.id] === a).map((c) => c.id);
+  const missingIds  = idsFor('missing');
+  const notSureCount = idsFor('not_sure').length;
+
+  const choice = (active: boolean, activeCls: string) =>
+    `flex-1 sm:flex-none rounded-lg px-3 py-2 text-xs font-medium border transition ${
+      active ? activeCls : 'border-sparrow-rule dark:border-sparrow-dark-border text-sparrow-gray dark:text-sparrow-dark-gray'
+    }`;
 
   return (
     <div className="space-y-4">
       <div>
         <h2 className="font-serif text-xl font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">Verify Missing Items</h2>
         <p className="text-sm text-sparrow-gray dark:text-sparrow-dark-gray mt-1">
-          These items weren't checked off. Confirm each one is no longer in the house, or mark it as found.
+          These items weren't checked off. If you don't know whether something was taken or moved, choose “Not sure” — it goes on a list to check with LCP staff later and won't hold up the flip.
         </p>
       </div>
 
@@ -512,36 +619,23 @@ function ConfirmMissingScreen({
           {unchecked.map((c) => {
             const state = resolved[c.id];
             return (
-              <li key={c.id} className="px-4 py-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink">{c.item?.description ?? 'Unknown item'}</p>
-                    {c.item?.sub_location && (
-                      <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray mt-0.5">{c.item.sub_location.name}</p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      onClick={() => markFound(c.id)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-medium border transition ${
-                        state === false
-                          ? 'bg-sparrow-green text-white border-sparrow-green dark:border-sparrow-dark-green'
-                          : 'border-sparrow-rule dark:border-sparrow-dark-border text-sparrow-gray dark:text-sparrow-dark-gray hover:border-sparrow-green dark:hover:border-sparrow-dark-green hover:text-sparrow-green dark:hover:text-sparrow-dark-green'
-                      }`}
-                    >
-                      Found it
-                    </button>
-                    <button
-                      onClick={() => markMissing(c.id)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-medium border transition ${
-                        state === true
-                          ? 'bg-priority-p1 text-white border-priority-p1'
-                          : 'border-sparrow-rule dark:border-sparrow-dark-border text-sparrow-gray dark:text-sparrow-dark-gray hover:border-priority-p1 hover:text-priority-p1'
-                      }`}
-                    >
-                      Confirm missing
-                    </button>
-                  </div>
+              <li key={c.id} className="px-4 py-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink break-words">{c.item?.description ?? 'Unknown item'}</p>
+                  {c.item?.sub_location && (
+                    <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray mt-0.5">{c.item.sub_location.name}</p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button onClick={() => mark(c.id, 'found')} className={choice(state === 'found', 'bg-sparrow-green text-white border-sparrow-green')}>
+                    Found it
+                  </button>
+                  <button onClick={() => mark(c.id, 'not_sure')} className={choice(state === 'not_sure', 'bg-sparrow-gold text-sparrow-ink border-sparrow-gold')}>
+                    Not sure
+                  </button>
+                  <button onClick={() => mark(c.id, 'missing')} className={choice(state === 'missing', 'bg-priority-p1 text-white border-priority-p1')}>
+                    Gone
+                  </button>
                 </div>
               </li>
             );
@@ -549,15 +643,21 @@ function ConfirmMissingScreen({
         </ul>
       </div>
 
+      {notSureCount > 0 && (
+        <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+          {notSureCount} “not sure” item{notSureCount === 1 ? '' : 's'} will be on the follow-up list at the end.
+        </p>
+      )}
+
       <div className="flex gap-3">
         <button
           onClick={onBack}
           className="flex-1 rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border px-4 py-2.5 text-sm text-sparrow-gray dark:text-sparrow-dark-gray hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2 transition"
         >
-          ← Back to walkthrough
+          ← Back
         </button>
         <button
-          onClick={() => onConfirm(missingIds)}
+          onClick={() => onConfirm(missingIds, idsFor('found'), idsFor('not_sure'))}
           disabled={!allResolved || saving}
           className="flex-1 rounded-lg bg-sparrow-green px-4 py-2.5 text-sm font-medium text-white hover:bg-sparrow-green/90 transition disabled:opacity-50"
         >
@@ -961,6 +1061,7 @@ function NewItemsScreen({
   newItems,
   setNewItems,
   subLocs,
+  hasOpenQuestions,
   onSubmit,
   saving,
 }: {
@@ -968,305 +1069,31 @@ function NewItemsScreen({
   newItems: InvFlipNewItem[];
   setNewItems: React.Dispatch<React.SetStateAction<InvFlipNewItem[]>>;
   subLocs: InvSubLocation[];
+  hasOpenQuestions: boolean;
   onSubmit: () => void;
   saving: boolean;
 }) {
-  const [showForm,   setShowForm]   = useState(false);
-  const [isBatch,    setIsBatch]    = useState(false);
   const [nothingNew, setNothingNew] = useState(false);
-  const [desc,       setDesc]       = useState('');
-  const [cost,       setCost]       = useState('');
-  // Starts unanswered — must be explicitly chosen, no silent "Purchased" default.
-  const [donated,    setDonated]    = useState<'true' | 'false' | ''>('');
-  const [formErr,    setFormErr]    = useState('');
-  const [formSaving, setFormSaving] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
-
-  const parsedCost = Number(cost);
-  const { missingMessage, validate, fieldClass, fieldError, clear, reset: resetValidation } = useRequiredFields([
-    { key: 'ni-desc', label: 'Description', valid: desc.trim().length > 0 },
-    { key: 'ni-cost', label: 'Cost', valid: cost.trim().length > 0 && !isNaN(parsedCost) && parsedCost >= 0 },
-    { key: 'ni-donated', label: 'Donated', valid: donated !== '' },
-  ]);
-
-  function resetForm() {
-    setDesc('');
-    setCost('');
-    setIsBatch(false);
-    setDonated('');
-    resetValidation();
-  }
-
-  async function handleAdd(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!validate()) return;
-    const fd = new FormData(e.currentTarget);
-    setFormSaving(true);
-    setFormErr('');
-    try {
-      const entry = await addFlipNewItem(flip.id, {
-        description:     desc.trim(),
-        serial_number:   isBatch ? null : optionalText(fd, 'serial_number'),
-        is_batch:        isBatch,
-        batch_category:  isBatch ? (fd.get('batch_category') as string) : null,
-        condition:       fd.get('condition') as string,
-        is_donated:      donated === 'true',
-        quantity:        Number(fd.get('quantity')) || 1,
-        cost: parsedCost,
-        cost_basis:      fd.get('cost_basis') as string,
-        cost_source:     fd.get('cost_source') as string,
-        sub_location_id: (fd.get('sub_location_id') as string) || null,
-        notes:           optionalText(fd, 'notes'),
-      });
-      setNewItems((prev) => [...prev, entry]);
-      setShowForm(false);
-      resetForm();
-      formRef.current?.reset();
-    } catch (err) {
-      setFormErr(err instanceof Error ? err.message : 'Could not save.');
-    } finally {
-      setFormSaving(false);
-    }
-  }
-
-  async function handleDelete(id: string) {
-    try {
-      await deleteFlipNewItem(id);
-      setNewItems((prev) => prev.filter((ni) => ni.id !== id));
-    } catch {
-      // silent
-    }
-  }
-
   const canSubmit = newItems.length > 0 || nothingNew;
+  const followUps = hasOpenQuestions || newItems.some((ni) => missingNewItemDetails(ni).length > 0);
 
   return (
     <div className="space-y-4">
       <div>
         <h2 className="font-serif text-xl font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">Log New Items</h2>
         <p className="text-sm text-sparrow-gray dark:text-sparrow-dark-gray mt-1">
-          Log everything that was purchased or brought in for the new resident. Same rules as a monthly submission.
+          Log everything that was purchased or brought in for the new resident. Only the name is required — anything you don't know yet can be filled in afterwards.
         </p>
       </div>
 
-      {newItems.length > 0 && (
-        <ul className="rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface divide-y divide-sparrow-rule dark:divide-sparrow-dark-border overflow-hidden">
-          {newItems.map((ni) => (
-            <li key={ni.id} className="flex items-start gap-3 px-4 py-3">
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">
-                  {ni.description}
-                  {ni.quantity > 1 && ` ×${ni.quantity}`}
-                </p>
-                <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray mt-0.5">
-                  ${ni.cost}
-                  {ni.cost_basis === 'total' ? ' total' : ' each'}
-                  {ni.condition === 'new' ? ' · New' : ' · Used'}
-                  {ni.is_donated && ' · Donated'}
-                  {ni.sub_location ? ` · ${ni.sub_location.name}` : ''}
-                </p>
-              </div>
-              <button
-                onClick={() => handleDelete(ni.id)}
-                className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray hover:text-priority-p1 transition shrink-0"
-              >
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {showForm && (
-        <form
-          ref={formRef}
-          onSubmit={handleAdd}
-          className="rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 space-y-3"
-        >
-          <p className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">Add item</p>
-          {(formErr || missingMessage) && <p className="text-xs text-priority-p1">{formErr || missingMessage}</p>}
-
-          <div className="flex gap-3">
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input
-                type="radio"
-                checked={!isBatch}
-                onChange={() => setIsBatch(false)}
-                className="accent-sparrow-green"
-              />
-              Individual item
-            </label>
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input
-                type="radio"
-                checked={isBatch}
-                onChange={() => setIsBatch(true)}
-                className="accent-sparrow-green"
-              />
-              Batch (all under $50)
-            </label>
-          </div>
-
-          {isBatch ? (
-            <select
-              name="batch_category"
-              className="w-full rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green"
-            >
-              {BATCH_CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          ) : (
-            <input
-              id="ni-desc"
-              value={desc}
-              onChange={(e) => { setDesc(e.target.value); clear('ni-desc'); }}
-              placeholder="Description (required)"
-              className={
-                fieldClass('ni-desc', '').includes('field-input-error')
-                  ? 'w-full rounded-lg border border-priority-p1 bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-priority-p1'
-                  : 'w-full rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green'
-              }
-            />
-          )}
-
-          {isBatch && (
-            <input
-              id="ni-desc"
-              value={desc}
-              onChange={(e) => { setDesc(e.target.value); clear('ni-desc'); }}
-              placeholder="Description (e.g. 'assorted kitchen supplies')"
-              className={
-                fieldClass('ni-desc', '').includes('field-input-error')
-                  ? 'w-full rounded-lg border border-priority-p1 bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-priority-p1'
-                  : 'w-full rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green'
-              }
-            />
-          )}
-          {fieldError('ni-desc') && <p className="mt-1 text-xs text-priority-p1">{fieldError('ni-desc')}</p>}
-
-          {!isBatch && (
-            <input
-              name="serial_number"
-              placeholder="Serial number (electronics, tools, appliances)"
-              className="w-full rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green"
-            />
-          )}
-
-          <div className="grid grid-cols-2 gap-3">
-            <select
-              name="condition"
-              defaultValue="new"
-              className="rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green"
-            >
-              <option value="new">New</option>
-              <option value="used">Used</option>
-            </select>
-            <select
-              value={donated}
-              onChange={(e) => { setDonated(e.target.value as 'true' | 'false'); clear('ni-donated'); }}
-              className={
-                fieldClass('ni-donated', '').includes('field-input-error')
-                  ? 'rounded-lg border border-priority-p1 bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-priority-p1'
-                  : 'rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green'
-              }
-            >
-              <option value="">Donated? Select…</option>
-              <option value="false">Purchased</option>
-              <option value="true">Donated</option>
-            </select>
-          </div>
-          {fieldError('ni-donated') && <p className="mt-1 text-xs text-priority-p1">{fieldError('ni-donated')}</p>}
-
-          <div className="grid grid-cols-3 gap-3">
-            <input
-              name="quantity"
-              type="number"
-              min="1"
-              defaultValue="1"
-              placeholder="Qty"
-              className="rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green"
-            />
-            <input
-              id="ni-cost"
-              value={cost}
-              onChange={(e) => { setCost(e.target.value); clear('ni-cost'); }}
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="Cost ($)"
-              className={
-                fieldClass('ni-cost', '').includes('field-input-error')
-                  ? 'rounded-lg border border-priority-p1 bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-priority-p1'
-                  : 'rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green'
-              }
-            />
-            <select
-              name="cost_basis"
-              defaultValue="per_item"
-              className="rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green"
-            >
-              <option value="per_item">Per item</option>
-              <option value="total">Total</option>
-            </select>
-          </div>
-          {fieldError('ni-cost') && <p className="mt-1 text-xs text-priority-p1">{fieldError('ni-cost')}</p>}
-
-          <select
-            name="cost_source"
-            defaultValue="known"
-            className="w-full rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green"
-          >
-            <option value="known">Known (receipt or handoff)</option>
-            <option value="estimated">Estimated (best guess)</option>
-          </select>
-
-          {subLocs.length > 0 && (
-            <select
-              name="sub_location_id"
-              className="w-full rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green"
-            >
-              <option value="">No specific room</option>
-              {subLocs.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
-          )}
-
-          <textarea
-            name="notes"
-            rows={2}
-            placeholder="Notes (optional)"
-            className="w-full rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green resize-none"
-          />
-
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => { setShowForm(false); resetForm(); }}
-              className="flex-1 rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border px-3 py-2 text-sm text-sparrow-gray dark:text-sparrow-dark-gray hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2 transition"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={formSaving}
-              className="flex-1 rounded-lg bg-sparrow-green px-3 py-2 text-sm font-medium text-white hover:bg-sparrow-green/90 transition disabled:opacity-50"
-            >
-              {formSaving ? 'Saving…' : 'Add'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {!showForm && (
-        <button
-          onClick={() => { setNothingNew(false); setShowForm(true); resetValidation(); }}
-          className="w-full rounded-lg border border-dashed border-sparrow-rule dark:border-sparrow-dark-border px-4 py-2.5 text-sm text-sparrow-gray dark:text-sparrow-dark-gray hover:border-sparrow-green/50 hover:text-sparrow-green dark:hover:text-sparrow-dark-green transition"
-        >
-          + Add item
-        </button>
-      )}
+      <FlipItemsSection
+        flipId={flip.id}
+        items={newItems}
+        setItems={setNewItems}
+        subLocs={subLocs}
+        title="Items"
+        hint="Tap an item to edit it."
+      />
 
       <label className="flex items-center gap-2 text-sm cursor-pointer">
         <input
@@ -1281,9 +1108,9 @@ function NewItemsScreen({
       <button
         onClick={onSubmit}
         disabled={!canSubmit || saving}
-        className="w-full rounded-lg bg-sparrow-green px-4 py-2.5 text-sm font-medium text-white hover:bg-sparrow-green/90 transition disabled:opacity-50"
+        className="w-full rounded-lg bg-sparrow-green px-4 py-3 text-sm font-medium text-white hover:bg-sparrow-green/90 transition disabled:opacity-50"
       >
-        {saving ? 'Submitting…' : 'Submit house flip →'}
+        {saving ? 'Saving…' : followUps ? 'Continue to follow-ups →' : 'Submit house flip →'}
       </button>
     </div>
   );

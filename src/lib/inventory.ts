@@ -4,7 +4,7 @@ import type {
   InvMonthlySubmission, InvAddition, InvRemoval, InvComment,
   InvItemCondition, InvCostBasis, InvCostSource, InvExitMethod,
   InvBentonSchedule, InvConsumablesSnapshot, InvBatchTally,
-  InvFlipStatus, InvHouseFlip, InvFlipItemCheck,
+  InvFlipStatus, InvFlipMode, InvHouseFlip, InvFlipItemCheck,
   InvFlipLeaveBehind, InvFlipNewItem,
 } from './inventory-types';
 
@@ -759,16 +759,29 @@ export async function fetchRecentFlips(limit = 10): Promise<InvHouseFlip[]> {
   return (data ?? []) as InvHouseFlip[];
 }
 
-export async function startHouseFlip(locationId: string): Promise<InvHouseFlip> {
+/** Turns "the database update hasn't run yet" errors into a plain message.
+ *  Quick Flip + follow-ups depend on migration 0244; the guided flow keeps
+ *  working without it. */
+function flipError(message: string): Error {
+  if (/column .* does not exist|schema cache|violates not-null|null value in column|invalid input value for enum/i.test(message)) {
+    return new Error('This part of house flips needs a database update (migration 0244) that hasn’t been run yet. Ask Byron, then try again.');
+  }
+  return new Error(message);
+}
+
+export async function startHouseFlip(locationId: string, mode: InvFlipMode = 'guided'): Promise<InvHouseFlip> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Not authenticated');
 
+  // Only send `mode` for quick flips, so guided flips still start before 0244 runs.
   const { data: flip, error: flipErr } = await supabase
     .from('inv_house_flips')
-    .insert({ location_id: locationId, initiated_by: user.id })
+    .insert(mode === 'quick'
+      ? { location_id: locationId, initiated_by: user.id, mode }
+      : { location_id: locationId, initiated_by: user.id })
     .select(FLIP_COLS)
     .single();
-  if (flipErr) throw new Error(flipErr.message);
+  if (flipErr) throw flipError(flipErr.message);
 
   // Populate item checks from active register items for this house
   const { data: items, error: itemErr } = await supabase
@@ -805,9 +818,65 @@ export async function setItemChecked(checkId: string, checked: boolean): Promise
   if (error) throw new Error(error.message);
 }
 
+/** Quick Flip tap: Here / Not here / back to unanswered. Saves immediately. */
+export async function setCheckAnswer(
+  checkId: string,
+  answer: 'here' | 'not_here' | 'unanswered',
+): Promise<void> {
+  const { error } = await supabase
+    .from('inv_flip_item_checks')
+    .update({ checked_present: answer === 'here', not_here: answer === 'not_here' })
+    .eq('id', checkId);
+  if (error) throw flipError(error.message);
+}
+
+/** Answer a follow-up question ("did this move or leave?"). `reopen` undoes an answer. */
+export async function resolveCheck(
+  checkId: string,
+  resolution:
+    | { kind: 'here' }
+    | { kind: 'moved'; locationId: string }
+    | { kind: 'gone' }
+    | { kind: 'reopen' },
+): Promise<void> {
+  const { data: { user } } = await supabase.auth.getUser();
+  const reopen = resolution.kind === 'reopen';
+  const { error } = await supabase
+    .from('inv_flip_item_checks')
+    .update({
+      not_here:             true,
+      checked_present:      resolution.kind === 'here',
+      confirmed_missing:    resolution.kind === 'gone',
+      moved_to_location_id: resolution.kind === 'moved' ? resolution.locationId : null,
+      resolved_by:          reopen ? null : user?.id ?? null,
+      resolved_at:          reopen ? null : new Date().toISOString(),
+    })
+    .eq('id', checkId);
+  if (error) throw flipError(error.message);
+}
+
+/** Quick Flip "Done on site": anything not tapped becomes a follow-up question,
+ *  and the flip moves to follow_up. */
+export async function finishOnSite(flipId: string): Promise<void> {
+  const { error: qErr } = await supabase
+    .from('inv_flip_item_checks')
+    .update({ not_here: true })
+    .eq('flip_id', flipId)
+    .eq('checked_present', false)
+    .eq('confirmed_missing', false);
+  if (qErr) throw flipError(qErr.message);
+  const { error } = await supabase
+    .from('inv_house_flips')
+    .update({ status: 'follow_up' })
+    .eq('id', flipId);
+  if (error) throw flipError(error.message);
+}
+
 export async function confirmMissingAndAdvance(
   flipId: string,
   confirmedMissingCheckIds: string[],
+  foundCheckIds: string[] = [],
+  notSureCheckIds: string[] = [],
 ): Promise<void> {
   // Set confirmed_missing for the confirmed ones
   if (confirmedMissingCheckIds.length > 0) {
@@ -816,6 +885,22 @@ export async function confirmMissingAndAdvance(
       .update({ confirmed_missing: true })
       .in('id', confirmedMissingCheckIds);
     if (error) throw new Error(error.message);
+  }
+  // "Found it" — previously only changed the screen, never saved
+  if (foundCheckIds.length > 0) {
+    const { error } = await supabase
+      .from('inv_flip_item_checks')
+      .update({ checked_present: true })
+      .in('id', foundCheckIds);
+    if (error) throw new Error(error.message);
+  }
+  // "Not sure" — becomes a follow-up question for LCP staff (0244)
+  if (notSureCheckIds.length > 0) {
+    const { error } = await supabase
+      .from('inv_flip_item_checks')
+      .update({ not_here: true })
+      .in('id', notSureCheckIds);
+    if (error) throw flipError(error.message);
   }
   // Advance flip to leave_behinds
   const { error } = await supabase
@@ -893,29 +978,47 @@ export async function fetchFlipNewItems(flipId: string): Promise<InvFlipNewItem[
   return (data ?? []) as InvFlipNewItem[];
 }
 
+/** Fields of a flip item. Only `description` is required; the rest can be
+ *  null ("don't know yet") and filled in later (0244). */
+export interface FlipNewItemFields {
+  description: string;
+  serial_number: string | null;
+  is_batch: boolean;
+  batch_category: string | null;
+  condition: string | null;
+  is_donated: boolean | null;
+  quantity: number;
+  cost: number | null;
+  cost_basis: string;
+  cost_source: string;
+  sub_location_id: string | null;
+  notes: string | null;
+}
+
 export async function addFlipNewItem(
   flipId: string,
-  entry: {
-    description: string;
-    serial_number: string | null;
-    is_batch: boolean;
-    batch_category: string | null;
-    condition: string;
-    is_donated: boolean;
-    quantity: number;
-    cost: number;
-    cost_basis: string;
-    cost_source: string;
-    sub_location_id: string | null;
-    notes: string | null;
-  },
+  entry: FlipNewItemFields,
 ): Promise<InvFlipNewItem> {
   const { data, error } = await supabase
     .from('inv_flip_new_items')
     .insert({ flip_id: flipId, ...entry })
     .select('*, sub_location:inv_sub_locations(*)')
     .single();
-  if (error) throw new Error(error.message);
+  if (error) throw flipError(error.message);
+  return data as InvFlipNewItem;
+}
+
+export async function updateFlipNewItem(
+  id: string,
+  entry: FlipNewItemFields,
+): Promise<InvFlipNewItem> {
+  const { data, error } = await supabase
+    .from('inv_flip_new_items')
+    .update(entry)
+    .eq('id', id)
+    .select('*, sub_location:inv_sub_locations(*)')
+    .single();
+  if (error) throw flipError(error.message);
   return data as InvFlipNewItem;
 }
 
@@ -926,5 +1029,5 @@ export async function deleteFlipNewItem(id: string): Promise<void> {
 
 export async function submitHouseFlip(flipId: string): Promise<void> {
   const { error } = await supabase.rpc('inv_submit_house_flip', { p_flip_id: flipId });
-  if (error) throw new Error(error.message);
+  if (error) throw flipError(error.message);
 }

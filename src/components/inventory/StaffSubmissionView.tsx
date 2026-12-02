@@ -5,7 +5,7 @@ import {
   type MyLocationAssignment,
 } from '@/lib/inventory';
 import {
-  SUBMISSION_STATUS_META, FLIP_STATUS_LABELS, monthName, openSheetPeriod,
+  SUBMISSION_STATUS_META, flipStatusLabel, monthName, openSheetPeriod,
   type InvLocation, type InvMonthlySubmission, type InvHouseFlip, type SheetPeriod,
 } from '@/lib/inventory-types';
 import { MonthlySubmissionForm } from './MonthlySubmissionForm';
@@ -300,7 +300,7 @@ function LocationCard({
               <div>
                 <p className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink">Continue house flip</p>
                 <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray mt-0.5">
-                  {FLIP_STATUS_LABELS[activeFlip.status]}
+                  {flipStatusLabel(activeFlip)}
                 </p>
               </div>
               <span className="text-sparrow-gray dark:text-sparrow-dark-gray">›</span>

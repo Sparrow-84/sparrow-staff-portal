@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { fetchRecentFlips, fetchAllLocations } from '@/lib/inventory';
 import {
-  FLIP_STATUS_LABELS,
+  flipStatusLabel,
   type InvHouseFlip, type InvLocation,
 } from '@/lib/inventory-types';
 import { StaffSubmissionView } from './StaffSubmissionView';
@@ -173,7 +173,7 @@ function HouseFlipsOpsView({
                     </p>
                   </div>
                   <span className="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium bg-sparrow-gold/20 text-sparrow-gold">
-                    {FLIP_STATUS_LABELS[flip.status]}
+                    {flipStatusLabel(flip)}
                   </span>
                   <span className="text-sparrow-gray dark:text-sparrow-dark-gray shrink-0">›</span>
                 </button>

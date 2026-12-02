@@ -367,7 +367,12 @@ export type InvFlipStatus =
   | 'pending_shelly'
   | 'purchasing'
   | 'new_items'
+  | 'follow_up'
   | 'submitted';
+
+/** 'guided' = the step-by-step flow; 'quick' = one phone screen for when
+ *  you're on site right before move-in (migration 0244). */
+export type InvFlipMode = 'guided' | 'quick';
 
 export const FLIP_STATUS_LABELS: Record<InvFlipStatus, string> = {
   walkthrough:    'Walkthrough in progress',
@@ -375,14 +380,23 @@ export const FLIP_STATUS_LABELS: Record<InvFlipStatus, string> = {
   pending_shelly: 'Awaiting supervisor approval',
   purchasing:     'Purchasing',
   new_items:      'Logging new items',
+  follow_up:      'Done on site — follow-ups',
   submitted:      'Complete',
 };
+
+/** Status label, with Quick Flips in progress shown as such. */
+export function flipStatusLabel(flip: Pick<InvHouseFlip, 'status' | 'mode'>): string {
+  if (flip.mode === 'quick' && flip.status === 'walkthrough') return 'Quick flip in progress';
+  return FLIP_STATUS_LABELS[flip.status] ?? flip.status;
+}
 
 export interface InvHouseFlip {
   id: string;
   location_id: string;
   initiated_by: string;
   status: InvFlipStatus;
+  /** Missing until migration 0244 runs — treat undefined as 'guided'. */
+  mode?: InvFlipMode;
   shelly_approved_by: string | null;
   shelly_approved_at: string | null;
   shelly_notes: string | null;
@@ -400,9 +414,29 @@ export interface InvFlipItemCheck {
   item_id: string;
   checked_present: boolean;
   confirmed_missing: boolean;
+  /** 0244: tapped "Not here" / not seen — an open question until answered. */
+  not_here?: boolean;
+  /** 0244: answered "moved" — the location it went to. */
+  moved_to_location_id?: string | null;
+  resolved_by?: string | null;
+  resolved_at?: string | null;
   notes: string | null;
   created_at: string;
   item?: InvItem;
+}
+
+/** A register item nobody has confirmed yet: "did this move or leave?" */
+export function isOpenQuestion(c: InvFlipItemCheck): boolean {
+  return !!c.not_here && !c.checked_present && !c.confirmed_missing && !c.moved_to_location_id;
+}
+
+/** Which details a flip item still needs before the register can be updated. */
+export function missingNewItemDetails(ni: InvFlipNewItem): string[] {
+  const out: string[] = [];
+  if (ni.condition == null)  out.push('new/used');
+  if (ni.is_donated == null) out.push('purchased/donated');
+  if (ni.cost == null)       out.push('cost');
+  return out;
 }
 
 export interface InvFlipLeaveBehind {
@@ -425,10 +459,11 @@ export interface InvFlipNewItem {
   serial_number: string | null;
   is_batch: boolean;
   batch_category: string | null;
-  condition: string;
-  is_donated: boolean;
+  /** null = not filled in yet (allowed since 0244 — only the name is required). */
+  condition: string | null;
+  is_donated: boolean | null;
   quantity: number;
-  cost: number;
+  cost: number | null;
   cost_basis: InvCostBasis;
   cost_source: InvCostSource;
   sub_location_id: string | null;
