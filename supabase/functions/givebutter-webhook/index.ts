@@ -78,12 +78,17 @@ async function handleTransactionSucceeded(supabase: ReturnType<typeof createClie
   const givebutterId: string     = String(data.id ?? data.transaction_id);
   // Donor identity is flat on `data` (first_name/last_name/company_name), not nested under
   // a `giver` object as originally guessed — confirmed against a real test payload 2026-07-30.
-  const fullName                 = [data.first_name, data.last_name].filter(Boolean).join(' ').trim();
+  const firstName: string | null = typeof data.first_name === 'string' && data.first_name.trim() ? data.first_name.trim() : null;
+  const lastName: string | null  = typeof data.last_name === 'string' && data.last_name.trim() ? data.last_name.trim() : null;
+  const fullName                 = [firstName, lastName].filter(Boolean).join(' ');
   const givenByName: string      = fullName || data.company_name || data.company || 'Unknown donor';
   const givenByEmail: string | null = data.email ?? null;
   const amount: number           = Number(data.amount ?? 0); // confirmed dollars, not cents
   const amountAbove10k           = amount >= 10_000;
-  const receivedOn: string       = (data.created_at ?? new Date().toISOString()).slice(0, 10);
+  // Gift date in Pacific time. created_at is UTC, so slicing it would record an evening gift
+  // (after 4/5pm Pacific) as the next day.
+  const receivedOn: string       = new Date(data.created_at ?? Date.now())
+    .toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
   const designation: string | null = data.campaign_title ?? null;
   const recurring: boolean       = Boolean(data.is_recurring);
 
@@ -167,4 +172,14 @@ async function handleTransactionSucceeded(supabase: ReturnType<typeof createClie
     p_gift_date: receivedOn,
   });
   await supabase.from('donations').update({ partner_id: newPartnerId }).eq('id', donationId);
+
+  // A gift with a person's name is an individual: fill Sub-category + First/Last name the way
+  // staff do by hand, so the Directory shows "Last, First" like every other person. A gift
+  // with only a company name stays unclassified (business, church or nonprofit is a human call).
+  if (newPartnerId && fullName) {
+    await supabase
+      .from('partners')
+      .update({ sub_category: 'individual', first_name: firstName, last_name: lastName })
+      .eq('id', newPartnerId);
+  }
 }
