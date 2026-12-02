@@ -31,6 +31,8 @@ import type {
   LcpEvent,
   LcpMoveInRequest,
   LcpMoveInRequestDetail,
+  LcpMoveOutRequest,
+  LcpTocResidency,
   LcpPerfectWeek,
   LcpPhaseWithUnits,
   LcpUnitSlim,
@@ -1815,7 +1817,7 @@ export async function fetchLcpDesignatedSpaces(): Promise<TocSpaceSlim[]> {
   return (data ?? []) as TocSpaceSlim[];
 }
 
-export type LcpTocSyncResult = 'synced' | 'request_created' | 'request_updated' | 'already_requested' | 'incomplete' | 'not_found';
+export type LcpTocSyncResult = 'synced' | 'request_created' | 'request_updated' | 'already_requested' | 'incomplete' | 'not_found' | 'moved_out';
 
 /**
  * Called after saving a move-in date, home unit, or household member edit.
@@ -1884,6 +1886,71 @@ export async function approveLcpMoveInRequest(requestId: string): Promise<Approv
   const { data, error } = await supabase.rpc('approve_lcp_toc_move_in', { p_request_id: requestId });
   if (error) throw new Error(error.message);
   return data as ApproveMoveInResult;
+}
+
+// ── LCP → Twin Oaks move-out requests (migration 0241) ─────────────────────────
+
+/** Is this family's Twin Oaks resident record still current? null = not linked. */
+export async function fetchTocResidency(familyId: string): Promise<LcpTocResidency | null> {
+  const { data, error } = await supabase.rpc('lcp_family_toc_residency', { p_family_id: familyId });
+  if (error) throw new Error(error.message);
+  return (data as LcpTocResidency | null) ?? null;
+}
+
+const MOVE_OUT_REQUEST_COLUMNS =
+  'id, family_id, tenant_id, toc_space_id, family_display_name, space_label, move_out_date, status, requested_at, reviewed_at';
+
+/** The family's pending move-out request, if any. */
+export async function fetchPendingMoveOutRequestForFamily(familyId: string): Promise<LcpMoveOutRequest | null> {
+  const { data, error } = await supabase
+    .from('lcp_toc_move_out_requests')
+    .select(MOVE_OUT_REQUEST_COLUMNS)
+    .eq('family_id', familyId)
+    .eq('status', 'pending')
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as LcpMoveOutRequest | null;
+}
+
+export type MoveOutRequestResult = 'requested' | 'updated' | 'not_linked' | 'already_moved_out';
+
+/** LCP staff: tell Twin Oaks a family has moved out. Re-sending just updates the date. */
+export async function requestLcpTocMoveOut(familyId: string, moveOutDate: string): Promise<MoveOutRequestResult> {
+  const { data, error } = await supabase.rpc('request_lcp_toc_move_out', {
+    p_family_id: familyId,
+    p_move_out_date: moveOutDate,
+  });
+  if (error) throw new Error(error.message);
+  return data as MoveOutRequestResult;
+}
+
+/** LCP staff: take back a move-out request Twin Oaks hasn't approved yet. */
+export async function cancelMoveOutRequest(id: string): Promise<void> {
+  const { error } = await supabase.from('lcp_toc_move_out_requests').delete().eq('id', id).eq('status', 'pending');
+  if (error) throw new Error(error.message);
+}
+
+/** All pending move-out requests, for the Twin Oaks banner. */
+export async function fetchOpenLcpMoveOutRequests(): Promise<LcpMoveOutRequest[]> {
+  const { data, error } = await supabase
+    .from('lcp_toc_move_out_requests')
+    .select(MOVE_OUT_REQUEST_COLUMNS)
+    .eq('status', 'pending')
+    .order('requested_at');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as LcpMoveOutRequest[];
+}
+
+export type ApproveMoveOutResult = 'approved' | 'already_moved_out' | 'already_approved' | 'not_found';
+
+/** Twin Oaks staff: same as the lot panel's "Moved out" button — archive resident + household, lot → vacant. */
+export async function approveLcpMoveOutRequest(id: string, moveOutDate: string): Promise<ApproveMoveOutResult> {
+  const { data, error } = await supabase.rpc('approve_lcp_toc_move_out', {
+    p_request_id: id,
+    p_move_out_date: moveOutDate,
+  });
+  if (error) throw new Error(error.message);
+  return data as ApproveMoveOutResult;
 }
 
 // ── Program fee payments (Audrey's log) ─────────────────────────────────────────

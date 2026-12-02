@@ -80,9 +80,10 @@ export interface TenantInput {
   notes: string | null;
 }
 
-export async function createTenant(input: TenantInput): Promise<void> {
-  const { error } = await supabase.from('tenants').insert(input);
+export async function createTenant(input: TenantInput): Promise<string> {
+  const { data, error } = await supabase.from('tenants').insert(input).select('id').single();
   if (error) throw new Error(error.message);
+  return data.id as string;
 }
 
 export async function updateTenant(id: string, patch: Partial<TenantInput>): Promise<void> {

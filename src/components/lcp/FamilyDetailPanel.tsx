@@ -23,6 +23,8 @@ import {
   type HouseholdChild,
   type HousingSavingsMonth,
   type LcpMoveInRequest,
+  type LcpMoveOutRequest,
+  type LcpTocResidency,
   type LcpPerfectWeek,
   type LcpPhaseWithUnits,
   type Message,
@@ -75,6 +77,10 @@ import {
   resolveComplianceFollowUp,
   saveHouseholdAdult,
   fetchMoveInRequestForFamily,
+  fetchPendingMoveOutRequestForFamily,
+  fetchTocResidency,
+  requestLcpTocMoveOut,
+  cancelMoveOutRequest,
   fetchOutcomeCheckins,
   requestOrSyncLcpToc,
   setFamilyActive,
@@ -496,6 +502,59 @@ function ExitOutcomePrompt({
   );
 }
 
+// Asked alongside the exit outcome when the family still shows as a current
+// Twin Oaks resident — so the lot doesn't stay "occupied" after they leave.
+// Yes sends Twin Oaks a move-out request (they approve it in their room).
+function ExitMoveOutQuestion({
+  lot,
+  movedOut,
+  setMovedOut,
+  date,
+  setDate,
+}: {
+  lot: string;
+  movedOut: boolean | null;
+  setMovedOut: (v: boolean) => void;
+  date: string;
+  setDate: (v: string) => void;
+}) {
+  return (
+    <div className="rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border p-3">
+      <span className="field-label field-label-required">Have they moved out of Twin Oaks {lot}?</span>
+      <div className="mt-1 flex gap-2">
+        <button
+          type="button"
+          onClick={() => setMovedOut(true)}
+          className={`btn-ghost border ${movedOut === true ? 'border-sparrow-green bg-sparrow-green/15 text-sparrow-green dark:text-sparrow-dark-green' : 'border-sparrow-rule dark:border-sparrow-dark-border'}`}
+        >
+          Yes
+        </button>
+        <button
+          type="button"
+          onClick={() => setMovedOut(false)}
+          className={`btn-ghost border ${movedOut === false ? 'border-sparrow-green bg-sparrow-green/15 text-sparrow-green dark:text-sparrow-dark-green' : 'border-sparrow-rule dark:border-sparrow-dark-border'}`}
+        >
+          Not yet
+        </button>
+      </div>
+      {movedOut === true && (
+        <div className="mt-2">
+          <label className="field-label field-label-required">Move-out date</label>
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="field-input mt-0" />
+          <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+            Twin Oaks staff get a request to mark the lot vacant.
+          </p>
+        </div>
+      )}
+      {movedOut === false && (
+        <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+          When they do, use "Family moved out" on the General Info tab.
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ── Progress ─────────────────────────────────────────────────────────
 function ProgressTab({
   family,
@@ -526,6 +585,12 @@ function ProgressTab({
   // moment they confirm. null = not yet answered, blocks confirming.
   const [exitStablyHoused, setExitStablyHoused] = useState<boolean | null>(null);
   const [exitNotes, setExitNotes] = useState('');
+  // Twin Oaks move-out question (only when they're still a current resident there).
+  const [tocResidency, setTocResidency] = useState<LcpTocResidency | null>(null);
+  const [exitMovedOut, setExitMovedOut] = useState<boolean | null>(null);
+  const [exitMoveOutDate, setExitMoveOutDate] = useState('');
+  const askMoveOut = tocResidency?.tenant_status === 'active' || tocResidency?.tenant_status === 'applicant';
+  const moveOutAnswered = !askMoveOut || exitMovedOut === false || (exitMovedOut === true && !!exitMoveOutDate);
   const [showLogCheckin, setShowLogCheckin] = useState(false);
   const [newCheckinLabel, setNewCheckinLabel] = useState('');
   const [newCheckinDate, setNewCheckinDate] = useState('');
@@ -535,7 +600,19 @@ function ProgressTab({
   useEffect(() => {
     void fetchAttendanceHistoryForFamily(family.id).then(setAttendanceHistory);
     void fetchOutcomeCheckins(family.id).then(setOutcomeCheckins);
-  }, [family.id]);
+    if (family.toc_tenant_id) void fetchTocResidency(family.id).then(setTocResidency).catch(() => setTocResidency(null));
+  }, [family.id, family.toc_tenant_id]);
+
+  function resetExitMoveOut() {
+    setExitMovedOut(null);
+    setExitMoveOutDate(todayIso());
+  }
+
+  async function sendExitMoveOut() {
+    if (askMoveOut && exitMovedOut === true && exitMoveOutDate) {
+      await requestLcpTocMoveOut(family.id, exitMoveOutDate);
+    }
+  }
 
   function todayIso(): string {
     const d = new Date();
@@ -601,11 +678,12 @@ function ProgressTab({
     );
   }
   async function cancelParticipation() {
-    if (exitStablyHoused === null) return;
+    if (exitStablyHoused === null || !moveOutAnswered) return;
     setBusy(true);
     setErr(null);
     try {
       await recordExitCheckin();
+      await sendExitMoveOut();
       await setFamilyActive(family.id, false);
       onRemoved();
     } catch (e) {
@@ -614,11 +692,12 @@ function ProgressTab({
     }
   }
   async function graduate() {
-    if (exitStablyHoused === null) return;
+    if (exitStablyHoused === null || !moveOutAnswered) return;
     setBusy(true);
     setErr(null);
     try {
       await recordExitCheckin();
+      await sendExitMoveOut();
       await graduateFamily(family.id);
       onRemoved();
     } catch (e) {
@@ -747,6 +826,7 @@ function ProgressTab({
                 setConfirmDelete(false);
                 setExitStablyHoused(null);
                 setExitNotes('');
+                resetExitMoveOut();
                 setConfirmGraduate(true);
               }}
               className="btn-primary"
@@ -762,8 +842,17 @@ function ProgressTab({
                 notes={exitNotes}
                 setNotes={setExitNotes}
               />
+              {askMoveOut && (
+                <ExitMoveOutQuestion
+                  lot={tocResidency?.space_label ? `lot ${tocResidency.space_label}` : 'their lot'}
+                  movedOut={exitMovedOut}
+                  setMovedOut={setExitMovedOut}
+                  date={exitMoveOutDate}
+                  setDate={setExitMoveOutDate}
+                />
+              )}
               <div className="flex flex-wrap gap-2">
-                <button disabled={busy || exitStablyHoused === null} onClick={graduate} className="btn-primary">
+                <button disabled={busy || exitStablyHoused === null || !moveOutAnswered} onClick={graduate} className="btn-primary">
                   {busy ? 'Working…' : 'Confirm graduation'}
                 </button>
                 <button disabled={busy} onClick={() => setConfirmGraduate(false)} className="btn-ghost">
@@ -780,6 +869,7 @@ function ProgressTab({
                 setConfirmDelete(false);
                 setExitStablyHoused(null);
                 setExitNotes('');
+                resetExitMoveOut();
                 setConfirmCancel(true);
               }}
               className="btn-ghost border border-sparrow-rule dark:border-sparrow-dark-border"
@@ -799,8 +889,17 @@ function ProgressTab({
                 notes={exitNotes}
                 setNotes={setExitNotes}
               />
+              {askMoveOut && (
+                <ExitMoveOutQuestion
+                  lot={tocResidency?.space_label ? `lot ${tocResidency.space_label}` : 'their lot'}
+                  movedOut={exitMovedOut}
+                  setMovedOut={setExitMovedOut}
+                  date={exitMoveOutDate}
+                  setDate={setExitMoveOutDate}
+                />
+              )}
               <div className="flex flex-wrap gap-2">
-                <button disabled={busy || exitStablyHoused === null} onClick={cancelParticipation} className="btn-primary">
+                <button disabled={busy || exitStablyHoused === null || !moveOutAnswered} onClick={cancelParticipation} className="btn-primary">
                   {busy ? 'Working…' : 'Confirm, they left'}
                 </button>
                 <button disabled={busy} onClick={() => setConfirmCancel(false)} className="btn-ghost">
@@ -1680,6 +1779,130 @@ function SyncStatus({ family, moveInRequest }: { family: Family; moveInRequest: 
   );
 }
 
+function localIsoToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * "Family moved out" — tells Twin Oaks staff the family's lot is empty
+ * (migration 0241). Twin Oaks staff approve it from a banner in their room,
+ * which archives the resident + household and marks the lot vacant, same as
+ * their own "Moved out" button. Only shows for families linked to a Twin
+ * Oaks resident record.
+ */
+function TocMoveOutBox({ family }: { family: Family }) {
+  const [residency, setResidency] = useState<LcpTocResidency | null>(null);
+  const [pending, setPending] = useState<LcpMoveOutRequest | null>(null);
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(localIsoToday);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    if (!family.toc_tenant_id) return;
+    try {
+      const [r, p] = await Promise.all([
+        fetchTocResidency(family.id),
+        fetchPendingMoveOutRequestForFamily(family.id),
+      ]);
+      setResidency(r);
+      setPending(p);
+    } catch { /* non-fatal — box just stays hidden */ }
+  }, [family.id, family.toc_tenant_id]);
+
+  useEffect(() => { void reload(); }, [reload]);
+
+  if (!family.toc_tenant_id || !residency) return null;
+  const lot = residency.space_label ? `lot ${residency.space_label}` : 'their lot';
+
+  if (residency.tenant_status === 'moved_out' || residency.tenant_status === 'evicted') {
+    return (
+      <p className="mt-2 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+        Moved out of Twin Oaks {lot}{residency.move_out_date ? ` on ${dayLabel(residency.move_out_date)}` : ''}.
+      </p>
+    );
+  }
+
+  async function send() {
+    if (!date) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await requestLcpTocMoveOut(family.id, date);
+      setOpen(false);
+      await reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not send.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancel() {
+    if (!pending) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await cancelMoveOutRequest(pending.id);
+      await reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not cancel.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (pending) {
+    return (
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sparrow-gold/15 px-3 py-2 text-xs">
+        <span className="font-medium text-sparrow-ink dark:text-sparrow-dark-ink">
+          ✓ Move-out sent to Twin Oaks (moved out {dayLabel(pending.move_out_date)}) — waiting on their approval.
+        </span>
+        <button onClick={cancel} disabled={busy} className="text-sparrow-gray dark:text-sparrow-dark-gray hover:underline">
+          Cancel
+        </button>
+        {err && <p className="w-full text-priority-p1">{err}</p>}
+      </div>
+    );
+  }
+
+  if (!open) {
+    return (
+      <button
+        onClick={() => { setDate(localIsoToday()); setOpen(true); }}
+        className="btn-ghost mt-2 border border-sparrow-rule dark:border-sparrow-dark-border text-xs"
+      >
+        Family moved out
+      </button>
+    );
+  }
+
+  return (
+    <div className="mt-2 space-y-2 rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border p-3 text-sm">
+      <p className="text-sparrow-ink dark:text-sparrow-dark-ink">
+        Tell Twin Oaks staff {familyDisplayName(family)} has moved out of {lot}. Once they approve, the lot shows as
+        vacant and the household moves to their Archive.
+      </p>
+      <label className="field-label field-label-required" htmlFor={`moveout-${family.id}`}>Move-out date</label>
+      <input
+        id={`moveout-${family.id}`}
+        type="date"
+        value={date}
+        onChange={(e) => setDate(e.target.value)}
+        className="field-input mt-0"
+      />
+      <div className="flex flex-wrap gap-2">
+        <button onClick={send} disabled={busy || !date} className="btn-primary">
+          {busy ? 'Sending…' : 'Send to Twin Oaks'}
+        </button>
+        <button onClick={() => setOpen(false)} disabled={busy} className="btn-ghost">Cancel</button>
+      </div>
+      {err && <p className="text-xs text-priority-p1">{err}</p>}
+    </div>
+  );
+}
+
 function GeneralInfoView({
   family,
   tocSpaces,
@@ -1760,6 +1983,7 @@ function GeneralInfoView({
           </p>
         )}
         <SyncStatus family={family} moveInRequest={moveInRequest} />
+        <TocMoveOutBox family={family} />
       </div>
 
       <div className={`flex items-center justify-between rounded-xl px-4 py-3 ${overdue ? 'bg-priority-p1/10' : 'bg-sparrow-green/10'}`}>

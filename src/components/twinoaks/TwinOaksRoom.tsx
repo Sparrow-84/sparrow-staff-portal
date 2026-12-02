@@ -3,8 +3,8 @@ import { useAuth } from '@/auth/AuthContext';
 import { RoomSopsButton } from '@/components/documents/RoomSops';
 import { fetchProfiles } from '@/lib/data';
 import { fetchAllNotices, fetchSpaces, fetchTenants, fetchWorkOrders, type WorkOrderWithAssignee } from '@/lib/housing';
-import { fetchOpenLcpMoveInRequests } from '@/lib/lcp';
-import type { LcpMoveInRequest } from '@/lib/lcp-types';
+import { fetchOpenLcpMoveInRequests, fetchOpenLcpMoveOutRequests } from '@/lib/lcp';
+import type { LcpMoveInRequest, LcpMoveOutRequest } from '@/lib/lcp-types';
 import {
   LOT_LEGEND,
   OPEN_WO_STATUSES,
@@ -26,6 +26,7 @@ import { ResidentsTab } from './ResidentsTab';
 import { NoticesTab } from './NoticesTab';
 import { ArchiveTab } from './ArchiveTab';
 import { MoveInRequestPanel } from './MoveInRequestPanel';
+import { MoveOutRequestPanel } from './MoveOutRequestPanel';
 import { DeptCalendar } from '@/components/calendar/DeptCalendar';
 
 const PRIORITY_RANK: Record<WoPriority, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
@@ -78,6 +79,8 @@ export function TwinOaksRoom() {
   const [staff, setStaff] = useState<Profile[]>([]);
   const [moveInRequests, setMoveInRequests] = useState<LcpMoveInRequest[]>([]);
   const [reviewRequest, setReviewRequest] = useState<LcpMoveInRequest | null>(null);
+  const [moveOutRequests, setMoveOutRequests] = useState<LcpMoveOutRequest[]>([]);
+  const [reviewMoveOut, setReviewMoveOut] = useState<LcpMoveOutRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,18 +112,20 @@ export function TwinOaksRoom() {
 
   const load = useCallback(async () => {
     try {
-      const [sp, tn, wo, st, mir] = await Promise.all([
+      const [sp, tn, wo, st, mir, mor] = await Promise.all([
         fetchSpaces(),
         fetchTenants(),
         fetchWorkOrders(),
         fetchProfiles(),
         fetchOpenLcpMoveInRequests().catch(() => []),
+        fetchOpenLcpMoveOutRequests().catch(() => []),
       ]);
       setSpaces(sp);
       setTenants(tn);
       setWorkOrders(wo);
       setStaff(st);
       setMoveInRequests(mir);
+      setMoveOutRequests(mor);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load Twin Oaks data.');
     } finally {
@@ -206,6 +211,23 @@ export function TwinOaksRoom() {
           )}
         </div>
       </div>
+
+      {canManage && moveOutRequests.length > 0 && (
+        <div className="mt-4 space-y-2">
+          {moveOutRequests.map((r) => (
+            <button
+              key={r.id}
+              onClick={() => setReviewMoveOut(r)}
+              className="flex w-full items-center justify-between rounded-xl border border-sparrow-gold/40 bg-sparrow-cream dark:bg-sparrow-dark-surface2 px-4 py-3 text-left text-sm"
+            >
+              <span>
+                📦 <strong>{r.family_display_name}</strong> from LCP has moved out of <strong>{r.space_label}</strong>
+              </span>
+              <span className="font-medium text-sparrow-green dark:text-sparrow-dark-green">Review →</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {canManage && moveInRequests.length > 0 && (
         <div className="mt-4 space-y-2">
@@ -348,6 +370,13 @@ export function TwinOaksRoom() {
         open={reviewRequest !== null}
         request={reviewRequest}
         onClose={() => setReviewRequest(null)}
+        onChanged={load}
+      />
+
+      <MoveOutRequestPanel
+        open={reviewMoveOut !== null}
+        request={reviewMoveOut}
+        onClose={() => setReviewMoveOut(null)}
         onChanged={load}
       />
 

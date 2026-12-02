@@ -124,6 +124,27 @@ export interface LcpMoveInRequest {
   reviewed_at: string | null;
 }
 
+/** LCP → Twin Oaks "Family moved out" request (migration 0241). */
+export interface LcpMoveOutRequest {
+  id: string;
+  family_id: string;
+  tenant_id: string;
+  toc_space_id: string;
+  family_display_name: string;
+  space_label: string;
+  move_out_date: string;
+  status: 'pending' | 'approved';
+  requested_at: string;
+  reviewed_at: string | null;
+}
+
+/** Where a linked LCP family stands on the Twin Oaks side (lcp_family_toc_residency). */
+export interface LcpTocResidency {
+  tenant_status: 'active' | 'applicant' | 'moved_out' | 'evicted';
+  move_out_date: string | null;
+  space_label: string | null;
+}
+
 export interface LcpMoveInRequestDetail {
   family_display_name: string;
   move_in_date: string | null;

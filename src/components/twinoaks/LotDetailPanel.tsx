@@ -363,6 +363,13 @@ export function LotDetailPanel({
           ? (designation === 'lcp' || designation === 'other') ? (designationLabel.trim() || null) : null
           : null;
 
+        // Saving people on a lot marked vacant means someone lives there now:
+        // flip the lot to Occupied. (Before 2026-12-02 the lot stayed vacant and
+        // every Save created a new *archived* resident — lot 13 got 4 of them.)
+        // Moving people OUT only happens through the "Moved out" button.
+        const hasPeople = memberDrafts.some((d) => d.name.trim()) || !!householdLabel.trim();
+        const lotStatus: SpaceStatus = space.status === 'vacant' && (tenant || hasPeople) ? 'occupied' : status;
+
         await updateSpace(space.id, {
           ownership,
           designation_type: desType,
@@ -371,6 +378,7 @@ export function LotDetailPanel({
           vin: vin.trim() || null,
           hud_label: hudLabel.trim() || null,
           title_holder: ownership === 'resident_owned' ? (titleHolder || null) : null,
+          ...(lotStatus !== space.status && space.status === 'vacant' ? { status: lotStatus } : {}),
         });
 
         const childrenCount = Number(children) || 0;
@@ -378,7 +386,7 @@ export function LotDetailPanel({
         const residentPatch = {
           name: householdLabel.trim(),
           household_size: memberCount + childrenCount,
-          status: (status === 'reserved' ? 'applicant' : status === 'occupied' ? 'active' : 'moved_out') as Tenant['status'],
+          status: (lotStatus === 'reserved' ? 'applicant' : 'active') as Tenant['status'],
           move_in_date: moveIn || null,
           children: childrenCount,
           children_names: childrenNames.trim() || null,
@@ -386,15 +394,16 @@ export function LotDetailPanel({
           notes: residentNotes.trim() || null,
         };
 
+        let createdTenantId: string | null = null;
         if (tenant) {
           await updateTenant(tenant.id, residentPatch);
-        } else if (memberDrafts.some((d) => d.name.trim()) || householdLabel.trim()) {
-          await createTenant({ space_id: space.id, ...residentPatch });
+        } else if (hasPeople) {
+          createdTenantId = await createTenant({ space_id: space.id, ...residentPatch });
         }
 
         await syncHouseholdMembers(space.id, memberDrafts, members);
         // Link members to their tenant record for archiving (requires migration 0026 — silently skipped if not yet run)
-        const activeTenantId = tenant?.id;
+        const activeTenantId = tenant?.id ?? createdTenantId;
         if (activeTenantId) {
           await updateMemberTenantLinks(space.id, activeTenantId).catch(() => { /* pre-migration */ });
         }
