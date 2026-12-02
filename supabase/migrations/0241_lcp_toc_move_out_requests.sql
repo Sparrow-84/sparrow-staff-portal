@@ -17,7 +17,7 @@
 -- stops pushing LCP edits into it (otherwise a later LCP edit, e.g. adding an
 -- adult, could put a person back on the now-empty lot).
 --
--- Also: removes 4 accidental resident records on lot 13 created 2026-11-23
+-- Also: removes 5 accidental resident records on lot 13 (4 created 2026-11-23, 1 on 12-02)
 -- (each Save on a lot marked vacant created a new "moved out" record — bug
 -- fixed in the app in the same commit). James and Joy Reid's household-member
 -- rows on lot 13 are NOT touched.
@@ -290,7 +290,10 @@ DELETE FROM tenants
    '1e953819-5b9a-4c27-b1eb-942b5b60e9fe',
    '01d5e5d4-87b4-4701-afcb-1647e9d8c649',
    '735ecc00-cffa-4909-85bd-cae032bea805',
-   '59b3c093-feec-4962-9967-f8a344bb5a20'
+   '59b3c093-feec-4962-9967-f8a344bb5a20',
+   -- 5th one, 2026-12-02 12:49 UTC: a re-save from a browser tab still
+   -- running the pre-fix app.
+   '97fa8da7-d3ac-41be-9e49-8ee20e95c6df'
  )
    AND status = 'moved_out'
    AND move_out_date IS NULL
