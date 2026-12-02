@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  fetchAllLocations, fetchAllCurrentPeriodSubmissions,
+  fetchAllLocations, fetchAllSubmissions,
   fetchAllLocationAssignments, addLocationAssignment, removeLocationAssignment,
   setLocationOwner,
   type LocationAssignees, type LocationAssignee,
@@ -8,11 +8,16 @@ import {
 import { fetchProfiles } from '@/lib/data';
 import type { Profile } from '@/lib/types';
 import {
-  SUBMISSION_STATUS_META,
-  type InvLocation, type InvMonthlySubmission,
+  SUBMISSION_STATUS_META, monthName, openSheetPeriod,
+  type InvLocation, type InvMonthlySubmission, type SheetPeriod,
 } from '@/lib/inventory-types';
 import { SubmissionReviewPanel } from './SubmissionReviewPanel';
 import { MonthlySubmissionForm } from './MonthlySubmissionForm';
+
+interface OpenSheet {
+  period: SheetPeriod;
+  sub: InvMonthlySubmission | undefined;
+}
 
 interface ActiveForm {
   locationId: string;
@@ -21,7 +26,7 @@ interface ActiveForm {
   year: number;
 }
 
-export function OpsSubmissionsView({ month, year }: { month: number; year: number }) {
+export function OpsSubmissionsView() {
   const [locations,    setLocations]    = useState<InvLocation[]>([]);
   const [submissions,  setSubmissions]  = useState<InvMonthlySubmission[]>([]);
   const [assignees,    setAssignees]    = useState<LocationAssignees>({});
@@ -43,7 +48,7 @@ export function OpsSubmissionsView({ month, year }: { month: number; year: numbe
     try {
       const [locs, subs, assigns, profiles] = await Promise.all([
         fetchAllLocations(),
-        fetchAllCurrentPeriodSubmissions(month, year),
+        fetchAllSubmissions(),
         fetchAllLocationAssignments(),
         fetchProfiles(),
       ]);
@@ -59,7 +64,7 @@ export function OpsSubmissionsView({ month, year }: { month: number; year: numbe
     } finally {
       setLoading(false);
     }
-  }, [month, year]);
+  }, []);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -106,16 +111,26 @@ export function OpsSubmissionsView({ month, year }: { month: number; year: numbe
     }
   }
 
-  function getSubmission(locationId: string): InvMonthlySubmission | undefined {
-    return submissions.find((s) => s.location_id === locationId);
+  // Each location's open sheet: the oldest month not yet submitted, same
+  // rule staff see (openSheetPeriod). Lets ops see who still owes what,
+  // whatever month it is now.
+  const openSheets: Record<string, OpenSheet> = {};
+  for (const loc of locations) {
+    const period = openSheetPeriod(loc, submissions);
+    openSheets[loc.id] = {
+      period,
+      sub: submissions.find(
+        (s) => s.location_id === loc.id && s.period_month === period.month && s.period_year === period.year,
+      ),
+    };
   }
 
   function handleRowClick(loc: InvLocation) {
-    const sub = getSubmission(loc.id);
+    const { period, sub } = openSheets[loc.id];
     if (sub?.status === 'submitted' || sub?.status === 'approved') {
       setPanelId(sub.id);
     } else {
-      setActiveForm({ locationId: loc.id, locationName: loc.name, month, year });
+      setActiveForm({ locationId: loc.id, locationName: loc.name, month: period.month, year: period.year });
     }
   }
 
@@ -146,10 +161,15 @@ export function OpsSubmissionsView({ month, year }: { month: number; year: numbe
 
   const physicalLocations = locations.filter((l) => !l.is_remote);
   const remoteLocations   = locations.filter((l) => l.is_remote);
-  const allLocs   = [...physicalLocations, ...remoteLocations];
-  const pending   = submissions.filter((s) => s.status === 'submitted').length;
-  const approved  = submissions.filter((s) => s.status === 'approved').length;
-  const missing   = allLocs.length - submissions.length;
+  const sortOrder = new Map(locations.map((l) => [l.id, l.sort_order]));
+  // Every submitted sheet from any month, so nothing hides behind a month
+  // change (sheets come in around the turn of the month).
+  const awaitingReview = submissions
+    .filter((s) => s.status === 'submitted')
+    .sort((a, b) =>
+      (a.period_year * 12 + a.period_month) - (b.period_year * 12 + b.period_month)
+      || (sortOrder.get(a.location_id) ?? 0) - (sortOrder.get(b.location_id) ?? 0));
+  const overdue = locations.filter((l) => openSheets[l.id]?.period.overdue).length;
 
   return (
     <>
@@ -160,32 +180,55 @@ export function OpsSubmissionsView({ month, year }: { month: number; year: numbe
         </div>
       )}
 
-      {/* Summary bar */}
-      <div className="flex flex-wrap gap-4 mb-5">
-        {pending > 0 && (
-          <div className="flex items-center gap-1.5 text-sm">
-            <span className="h-2 w-2 rounded-full bg-priority-p3" />
-            <span className="font-medium text-priority-p3">{pending} awaiting review</span>
+      {/* Waiting for review — every month */}
+      <div className="mb-6">
+        <p className="text-xs font-semibold uppercase tracking-wide text-sparrow-gray dark:text-sparrow-dark-gray mb-2">
+          Waiting for review
+        </p>
+        {awaitingReview.length > 0 ? (
+          <div className="rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface overflow-hidden divide-y divide-sparrow-rule dark:divide-sparrow-dark-border">
+            {awaitingReview.map((s) => (
+              <button
+                key={s.id}
+                onClick={() => setPanelId(s.id)}
+                className="w-full flex items-center gap-4 px-4 py-3 text-left hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2 transition"
+              >
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">
+                    {s.location?.name ?? 'Unknown location'}
+                    <span className="font-normal text-sparrow-gray dark:text-sparrow-dark-gray"> · {monthName(s.period_month)} {s.period_year}</span>
+                  </p>
+                  {s.submitter && (
+                    <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray mt-0.5">
+                      {s.submitter.full_name}
+                      {s.submitted_at &&
+                        ` · ${new Date(s.submitted_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}
+                    </p>
+                  )}
+                </div>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${SUBMISSION_STATUS_META.submitted.chip}`}>
+                  Review
+                </span>
+                <span className="text-sparrow-gray dark:text-sparrow-dark-gray shrink-0">›</span>
+              </button>
+            ))}
           </div>
-        )}
-        {approved > 0 && (
-          <div className="flex items-center gap-1.5 text-sm">
-            <span className="h-2 w-2 rounded-full bg-sparrow-green" />
-            <span className="text-sparrow-gray dark:text-sparrow-dark-gray">{approved} approved</span>
-          </div>
-        )}
-        {missing > 0 && (
-          <div className="flex items-center gap-1.5 text-sm">
-            <span className="h-2 w-2 rounded-full bg-sparrow-rule dark:bg-sparrow-dark-border" />
-            <span className="text-sparrow-gray dark:text-sparrow-dark-gray">{missing} not yet started</span>
-          </div>
+        ) : (
+          <p className="text-sm text-sparrow-gray dark:text-sparrow-dark-gray">Nothing waiting.</p>
         )}
       </div>
 
-      {/* Physical locations */}
+      {/* Each location's open sheet */}
+      <p className="text-xs font-semibold uppercase tracking-wide text-sparrow-gray dark:text-sparrow-dark-gray mb-1">
+        Locations
+      </p>
+      <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray mb-3">
+        Each location's current sheet. A month stays open until it's submitted.
+        {overdue > 0 && <span className="text-priority-p1"> {overdue} behind.</span>}
+      </p>
       <LocationSection
         locations={physicalLocations}
-        submissions={submissions}
+        openSheets={openSheets}
         assignees={assignees}
         allProfiles={allProfiles}
         onRowClick={handleRowClick}
@@ -205,7 +248,7 @@ export function OpsSubmissionsView({ month, year }: { month: number; year: numbe
           </p>
           <LocationSection
             locations={remoteLocations}
-            submissions={submissions}
+            openSheets={openSheets}
             assignees={assignees}
             allProfiles={allProfiles}
             onRowClick={handleRowClick}
@@ -230,7 +273,7 @@ export function OpsSubmissionsView({ month, year }: { month: number; year: numbe
 
 function LocationSection({
   locations,
-  submissions,
+  openSheets,
   assignees,
   allProfiles,
   onRowClick,
@@ -239,7 +282,7 @@ function LocationSection({
   onSetOwner,
 }: {
   locations: InvLocation[];
-  submissions: InvMonthlySubmission[];
+  openSheets: Record<string, OpenSheet>;
   assignees: LocationAssignees;
   allProfiles: Profile[];
   onRowClick: (loc: InvLocation) => void;
@@ -253,7 +296,8 @@ function LocationSection({
         <LocationRow
           key={loc.id}
           loc={loc}
-          sub={submissions.find((s) => s.location_id === loc.id)}
+          sub={openSheets[loc.id]?.sub}
+          period={openSheets[loc.id]?.period}
           assigned={assignees[loc.id] ?? []}
           allProfiles={allProfiles}
           onRowClick={onRowClick}
@@ -271,6 +315,7 @@ function LocationSection({
 function LocationRow({
   loc,
   sub,
+  period,
   assigned,
   allProfiles,
   onRowClick,
@@ -280,6 +325,7 @@ function LocationRow({
 }: {
   loc: InvLocation;
   sub: InvMonthlySubmission | undefined;
+  period: SheetPeriod | undefined;
   assigned: LocationAssignee[];
   allProfiles: Profile[];
   onRowClick: (loc: InvLocation) => void;
@@ -333,6 +379,12 @@ function LocationRow({
             ) : (
               <p className="text-xs text-priority-p1 mt-0.5">No one assigned</p>
             )}
+            {/* Which month's sheet this row is showing */}
+            {period && (
+              <p className={`text-xs mt-0.5 ${period.overdue ? 'text-priority-p1' : 'text-sparrow-gray dark:text-sparrow-dark-gray'}`}>
+                {monthName(period.month)} {period.year} sheet{period.overdue ? ' · not submitted yet' : ''}
+              </p>
+            )}
             {/* Submission hint */}
             {sub?.submitter && (
               <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
@@ -341,9 +393,9 @@ function LocationRow({
                   ` · ${new Date(sub.submitted_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}
               </p>
             )}
-            {!sub && <p className="text-xs text-sparrow-gray/70">Click to enter on their behalf</p>}
+            {!sub && <p className="text-xs text-sparrow-gray/70">Click to fill in or submit for them</p>}
             {sub?.status === 'draft' && (
-              <p className="text-xs text-sparrow-gray/70">Draft in progress — click to review</p>
+              <p className="text-xs text-sparrow-gray/70">Draft in progress — click to review or submit for them</p>
             )}
           </div>
 

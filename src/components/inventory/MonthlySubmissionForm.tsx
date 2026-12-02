@@ -14,6 +14,7 @@ import {
   type InvAddition, type InvRemoval,
 } from '@/lib/inventory-types';
 import { useRequiredFields } from '@/hooks/useRequiredFields';
+import { useAuth } from '@/auth/AuthContext';
 
 // ── Addition entry form ───────────────────────────────────────────────────
 
@@ -710,6 +711,8 @@ export function MonthlySubmissionForm({
   onSubmitted: () => void;
   onBack: () => void;
 }) {
+  const { profile } = useAuth();
+  const isOps = profile?.ops_access ?? false;
   const [sub, setSub] = useState<InvMonthlySubmission | null>(null);
   const [subLocations, setSubLocations] = useState<InvSubLocation[]>([]);
   const [items, setItems] = useState<InvItem[]>([]);
@@ -735,7 +738,7 @@ export function MonthlySubmissionForm({
         fetchOrCreateSubmission(locationId, month, year),
         fetchSubLocations(locationId),
         fetchActiveItems(locationId),
-        fetchSubmitRole(locationId),
+        fetchSubmitRole(locationId, isOps),
       ]);
       setSub(s);
       setSubLocations(sls);
@@ -746,7 +749,7 @@ export function MonthlySubmissionForm({
     } finally {
       setLoading(false);
     }
-  }, [locationId, month, year]);
+  }, [locationId, month, year, isOps]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -1055,7 +1058,11 @@ export function MonthlySubmissionForm({
             )}
           </div>
           <p className="mt-2 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-            Once submitted, your sheet is locked and sent to Susanna for review.
+            {isOps && role.submitterName
+              ? `You're submitting this for ${role.submitterName}. Once submitted, the sheet is locked and goes to the review list.`
+              : isOps
+              ? 'Once submitted, the sheet is locked and goes to the review list.'
+              : 'Once submitted, your sheet is locked and sent to Susanna for review.'}
           </p>
         </div>
       )}

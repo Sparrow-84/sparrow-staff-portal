@@ -5,8 +5,8 @@ import {
   type MyLocationAssignment,
 } from '@/lib/inventory';
 import {
-  SUBMISSION_STATUS_META, FLIP_STATUS_LABELS, monthName,
-  type InvLocation, type InvMonthlySubmission, type InvHouseFlip,
+  SUBMISSION_STATUS_META, FLIP_STATUS_LABELS, monthName, openSheetPeriod,
+  type InvLocation, type InvMonthlySubmission, type InvHouseFlip, type SheetPeriod,
 } from '@/lib/inventory-types';
 import { MonthlySubmissionForm } from './MonthlySubmissionForm';
 import { HouseFlipWorkflow } from './HouseFlipWorkflow';
@@ -18,7 +18,7 @@ interface ActiveForm {
   year: number;
 }
 
-export function StaffSubmissionView({ month, year }: { month: number; year: number }) {
+export function StaffSubmissionView() {
   const { profile } = useAuth();
   const isOps = profile?.ops_access ?? false;
   const [assignments,  setAssignments]  = useState<MyLocationAssignment[]>([]);
@@ -65,15 +65,22 @@ export function StaffSubmissionView({ month, year }: { month: number; year: numb
 
   useEffect(() => { void load(); }, [load]);
 
-  function getCurrentSub(locationId: string): InvMonthlySubmission | undefined {
-    return submissions.find(
-      (s) => s.location_id === locationId && s.period_month === month && s.period_year === year,
+  // One open sheet per location: the oldest month not yet submitted (see
+  // openSheetPeriod). The next month only appears once that one is in.
+  function getOpenSheet(loc: InvLocation): { period: SheetPeriod; sub: InvMonthlySubmission | undefined } {
+    const period = openSheetPeriod(loc, submissions);
+    const sub = submissions.find(
+      (s) => s.location_id === loc.id && s.period_month === period.month && s.period_year === period.year,
     );
+    return { period, sub };
   }
 
-  function getRecentSubs(locationId: string): InvMonthlySubmission[] {
+  // Earlier sheets, newest first (fetchSubmissions orders that way). Only
+  // months before the open one, so a stray later sheet never shows here.
+  function getRecentSubs(loc: InvLocation, period: SheetPeriod): InvMonthlySubmission[] {
+    const openKey = period.year * 12 + period.month;
     return submissions
-      .filter((s) => s.location_id === locationId && !(s.period_month === month && s.period_year === year))
+      .filter((s) => s.location_id === loc.id && s.period_year * 12 + s.period_month < openKey)
       .slice(0, 3);
   }
 
@@ -134,18 +141,18 @@ export function StaffSubmissionView({ month, year }: { month: number; year: numb
         <div className="space-y-6">
           {physicalAssignments.map(({ location: loc, is_owner }) => {
             const owner = ownerMap[loc.id] ?? null;
+            const open = getOpenSheet(loc);
             return (
               <LocationCard
                 key={loc.id}
                 loc={loc}
-                currentSub={getCurrentSub(loc.id)}
-                recentSubs={getRecentSubs(loc.id)}
+                currentSub={open.sub}
+                recentSubs={getRecentSubs(loc, open.period)}
                 activeFlip={activeFlips[loc.id] ?? null}
-                month={month}
-                year={year}
+                period={open.period}
                 isOwner={is_owner}
                 ownerName={owner && owner.id !== myId ? owner.full_name.split(' ')[0] : null}
-                onOpenForm={(m = month, y = year) => setActiveForm({ locationId: loc.id, locationName: loc.name, month: m, year: y })}
+                onOpenForm={(m = open.period.month, y = open.period.year) => setActiveForm({ locationId: loc.id, locationName: loc.name, month: m, year: y })}
                 onOpenFlip={() => setFlipLocId(loc.id)}
               />
             );
@@ -167,21 +174,23 @@ export function StaffSubmissionView({ month, year }: { month: number; year: numb
             </p>
           </div>
           <div className="space-y-4">
-            {remoteAssignments.map(({ location: loc, is_owner }) => (
-              <LocationCard
-                key={loc.id}
-                loc={loc}
-                currentSub={getCurrentSub(loc.id)}
-                recentSubs={getRecentSubs(loc.id)}
-                activeFlip={null}
-                month={month}
-                year={year}
-                isOwner={is_owner}
-                ownerName={(() => { const o = ownerMap[loc.id]; return o && o.id !== myId ? o.full_name.split(' ')[0] : null; })()}
-                onOpenForm={(m = month, y = year) => setActiveForm({ locationId: loc.id, locationName: loc.name, month: m, year: y })}
-                onOpenFlip={() => {}}
-              />
-            ))}
+            {remoteAssignments.map(({ location: loc, is_owner }) => {
+              const open = getOpenSheet(loc);
+              return (
+                <LocationCard
+                  key={loc.id}
+                  loc={loc}
+                  currentSub={open.sub}
+                  recentSubs={getRecentSubs(loc, open.period)}
+                  activeFlip={null}
+                  period={open.period}
+                  isOwner={is_owner}
+                  ownerName={(() => { const o = ownerMap[loc.id]; return o && o.id !== myId ? o.full_name.split(' ')[0] : null; })()}
+                  onOpenForm={(m = open.period.month, y = open.period.year) => setActiveForm({ locationId: loc.id, locationName: loc.name, month: m, year: y })}
+                  onOpenFlip={() => {}}
+                />
+              );
+            })}
           </div>
         </div>
       )}
@@ -194,8 +203,7 @@ function LocationCard({
   currentSub,
   recentSubs,
   activeFlip,
-  month,
-  year,
+  period,
   isOwner,
   ownerName,
   onOpenForm,
@@ -205,13 +213,14 @@ function LocationCard({
   currentSub: InvMonthlySubmission | undefined;
   recentSubs: InvMonthlySubmission[];
   activeFlip: InvHouseFlip | null;
-  month: number;
-  year: number;
+  period: SheetPeriod;
   isOwner: boolean;
   ownerName: string | null;
   onOpenForm: (month?: number, year?: number) => void;
   onOpenFlip: () => void;
 }) {
+  const { month, year } = period;
+  const nextMonth = monthName((month % 12) + 1);
   return (
     <div className="rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface overflow-hidden">
       {/* Location header */}
@@ -243,6 +252,11 @@ function LocationCard({
         <p className="text-xs font-semibold uppercase tracking-wide text-sparrow-gray dark:text-sparrow-dark-gray mb-2">
           {monthName(month)} {year}
         </p>
+        {period.overdue && (
+          <p className="text-xs text-priority-p1 mb-2">
+            Not submitted yet. {nextMonth}'s sheet opens once this one is submitted.
+          </p>
+        )}
         {currentSub ? (
           <button
             onClick={() => onOpenForm()}

@@ -55,10 +55,12 @@ const FLIP_COLS = `
 
 // ── Locations ─────────────────────────────────────────────────────────────
 
+// Location fetchers select * (not LOC_COLS) so sheets_start comes through
+// once migration 0243 adds it, without breaking before it runs.
 export async function fetchAllLocations(): Promise<InvLocation[]> {
   const { data, error } = await supabase
     .from('inv_locations')
-    .select(LOC_COLS)
+    .select('*')
     .order('sort_order');
   if (error) throw new Error(error.message);
   return data ?? [];
@@ -88,7 +90,7 @@ export async function fetchMyLocations(isOps = false): Promise<MyLocationAssignm
   // designated-submitter flag still comes from their assignment rows.
   if (isOps) {
     const [{ data: locs, error: e1 }, { data: mine, error: e2 }] = await Promise.all([
-      supabase.from('inv_locations').select(LOC_COLS).order('sort_order'),
+      supabase.from('inv_locations').select('*').order('sort_order'),
       supabase.from('inv_location_assignments').select('location_id, is_owner').eq('user_id', user.id),
     ]);
     if (e1) throw new Error(e1.message);
@@ -103,7 +105,7 @@ export async function fetchMyLocations(isOps = false): Promise<MyLocationAssignm
   // everyone's locations, with a duplicate card per person assigned.
   const { data, error } = await supabase
     .from('inv_location_assignments')
-    .select(`is_owner, location:inv_locations(${LOC_COLS})`)
+    .select('is_owner, location:inv_locations(*)')
     .eq('user_id', user.id);
   if (error) throw new Error(error.message);
   return (data ?? [])
@@ -333,6 +335,18 @@ export async function fetchSubmissions(locationId?: string): Promise<InvMonthlyS
   return (data ?? []) as InvMonthlySubmission[];
 }
 
+/** Every monthly sheet for every location and month (ops can read all by
+ *  RLS). Small table: one row per location per month. */
+export async function fetchAllSubmissions(): Promise<InvMonthlySubmission[]> {
+  const { data, error } = await supabase
+    .from('inv_monthly_submissions')
+    .select(SUB_COLS)
+    .order('period_year')
+    .order('period_month');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as InvMonthlySubmission[];
+}
+
 export async function fetchAllCurrentPeriodSubmissions(
   month: number,
   year: number,
@@ -409,6 +423,7 @@ export async function submitForReview(id: string): Promise<void> {
  *  sheet isn't stuck. */
 export async function fetchSubmitRole(
   locationId: string,
+  isOps = false,
 ): Promise<{ canSubmit: boolean; submitterName: string | null }> {
   const { data: { user } } = await supabase.auth.getUser();
   const { data, error } = await supabase
@@ -421,8 +436,12 @@ export async function fetchSubmitRole(
   if (owner) {
     const isMe = owner.user_id === user?.id;
     const name = owner.user?.full_name ? String(owner.user.full_name).split(' ')[0] : null;
-    return { canSubmit: isMe, submitterName: isMe ? null : name };
+    // Ops can submit anyone's sheet (Susanna, 2026-12-02: staff on
+    // vacation, or who never submit). submitterName is still returned so
+    // the form can say whose behalf it's submitted on.
+    return { canSubmit: isMe || isOps, submitterName: isMe ? null : name };
   }
+  if (isOps) return { canSubmit: true, submitterName: null };
   return { canSubmit: rows.some((r) => r.user_id === user?.id), submitterName: null };
 }
 

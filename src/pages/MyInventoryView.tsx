@@ -1,10 +1,8 @@
 import { StaffSubmissionView } from '@/components/inventory/StaffSubmissionView';
 
+// No "this month" badge in the header: each location card shows the month
+// of its own open sheet, which can be last month's until that's submitted.
 export function MyInventoryView() {
-  const now   = new Date();
-  const month = now.getMonth() + 1;
-  const year  = now.getFullYear();
-
   return (
     <div className="flex flex-col h-full">
       <div className="border-b border-sparrow-rule dark:border-sparrow-dark-border px-6 py-5">
@@ -15,13 +13,10 @@ export function MyInventoryView() {
               Log additions and removals for your area each month
             </p>
           </div>
-          <span className="shrink-0 rounded-full border border-sparrow-rule dark:border-sparrow-dark-border px-3 py-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-            {new Date(year, month - 1).toLocaleString('default', { month: 'long', year: 'numeric' })}
-          </span>
         </div>
       </div>
       <div className="flex-1 overflow-y-auto px-6 py-5">
-        <StaffSubmissionView month={month} year={year} />
+        <StaffSubmissionView />
       </div>
     </div>
   );

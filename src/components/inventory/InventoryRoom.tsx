@@ -18,10 +18,6 @@ export function InventoryRoom() {
   const { profile } = useAuth();
   const isOps = profile?.ops_access ?? false;
 
-  const now   = new Date();
-  const month = now.getMonth() + 1;
-  const year  = now.getFullYear();
-
   const [opsTab,     setOpsTab]     = useState<OpsTab>('submissions');
   const [openFlipId, setOpenFlipId] = useState<{ locationId: string; locationName: string } | null>(null);
 
@@ -42,9 +38,6 @@ export function InventoryRoom() {
                 : 'Log additions and removals for your area each month'}
             </p>
           </div>
-          <span className="shrink-0 rounded-full border border-sparrow-rule dark:border-sparrow-dark-border px-3 py-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-            {new Date(year, month - 1).toLocaleString('default', { month: 'long', year: 'numeric' })}
-          </span>
         </div>
 
         {isOps && !openFlipId && (
@@ -93,7 +86,7 @@ export function InventoryRoom() {
               onBack={() => setOpenFlipId(null)}
             />
           ) : opsTab === 'submissions' ? (
-            <OpsSubmissionsView month={month} year={year} />
+            <OpsSubmissionsView />
           ) : opsTab === 'flips' ? (
             <HouseFlipsOpsView
               onOpenFlip={(locationId, locationName) => setOpenFlipId({ locationId, locationName })}
@@ -106,7 +99,7 @@ export function InventoryRoom() {
             <AssetRegisterView />
           )
         ) : (
-          <StaffSubmissionView month={month} year={year} />
+          <StaffSubmissionView />
         )}
       </div>
     </div>

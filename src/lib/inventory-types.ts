@@ -127,6 +127,9 @@ export interface InvLocation {
   sort_order: number;
   is_remote: boolean;
   is_lcp_house: boolean;
+  /** First month this location owes a sheet ('YYYY-MM-01'). Added by
+   *  migration 0243; until it runs, SHEETS_START_DEFAULT is used. */
+  sheets_start?: string | null;
 }
 
 export interface InvSubLocation {
@@ -294,6 +297,46 @@ export function displayAdditionCost(entry: Pick<InvAddition, 'cost' | 'cost_basi
   if (entry.cost_basis === 'total' && entry.quantity > 1)
     return `${formatCost(entry.cost)} total (${entry.quantity} items)`;
   return formatCost(entry.cost);
+}
+
+// ── Which month's sheet is open ───────────────────────────────────────────
+// Rule (Susanna, 2026-12-02): each location has one open sheet at a time,
+// the oldest month that hasn't been submitted. The next month doesn't open
+// until that one is in. If November is still a draft (or never started) on
+// Dec 10, the sheet is November's, and December opens once November is
+// submitted. Sheets often come in around the turn of the month; this stops
+// November's items landing on December's sheet, and keeps the unsubmitted
+// month in front of the person until it's done.
+
+/** First month inventory sheets were owed (the staff rollout). */
+export const SHEETS_START_DEFAULT = '2026-11-01';
+
+export interface SheetPeriod {
+  month: number;
+  year: number;
+  /** True when this is an earlier month than today's. */
+  overdue: boolean;
+}
+
+export function openSheetPeriod(
+  loc: Pick<InvLocation, 'id' | 'sheets_start'>,
+  submissions: Pick<InvMonthlySubmission, 'location_id' | 'period_month' | 'period_year' | 'status'>[],
+  now: Date = new Date(),
+): SheetPeriod {
+  const curY = now.getFullYear();
+  const curM = now.getMonth() + 1;
+  const [sy, sm] = (loc.sheets_start || SHEETS_START_DEFAULT).split('-').map(Number);
+  // Months encoded as year*12 + (month-1) so they count up in order.
+  const key = (y: number, m: number) => y * 12 + (m - 1);
+  const done = new Set(
+    submissions
+      .filter((s) => s.location_id === loc.id && (s.status === 'submitted' || s.status === 'approved'))
+      .map((s) => key(s.period_year, s.period_month)),
+  );
+  for (let k = key(sy, sm); k < key(curY, curM); k++) {
+    if (!done.has(k)) return { year: Math.floor(k / 12), month: (k % 12) + 1, overdue: true };
+  }
+  return { month: curM, year: curY, overdue: false };
 }
 
 // ── Validation helpers ────────────────────────────────────────────────────
