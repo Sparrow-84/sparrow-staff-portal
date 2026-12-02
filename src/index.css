@@ -29,6 +29,25 @@
   ::-webkit-scrollbar-track {
     background: transparent;
   }
+  /* Form controls default to an intrinsic width (~20 characters) and, as
+     grid/flex items, refuse to shrink below it — so a row of 2–3 boxes on a
+     phone pushes the whole form past the right edge. min-width: 0 lets them
+     shrink to fit their column. */
+  input, select, textarea {
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* iPhone Safari zooms the page in whenever you tap a box whose text is
+     smaller than 16px (ours are 14px), and stays zoomed — content then runs
+     off the left/right edges. 16px on phones stops the auto-zoom. !important
+     because Tailwind's text-sm class on each field would otherwise win. */
+  @media (max-width: 767px) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
 }
 
 @layer components {

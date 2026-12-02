@@ -24,6 +24,14 @@ import {
 } from '@/lib/inventory-types';
 import { useRequiredFields } from '@/hooks/useRequiredFields';
 
+// Optional text field from a form → trimmed string or null. Safe when the
+// field isn't on screen (fd.get returns null) — calling .trim() on that
+// directly crashed the "Add item" step of a house flip (12-02).
+function optionalText(fd: FormData, name: string): string | null {
+  const v = fd.get(name);
+  return typeof v === 'string' && v.trim() ? v.trim() : null;
+}
+
 // ── Types ─────────────────────────────────────────────────────────────────
 
 type LocalStep =
@@ -601,7 +609,7 @@ function LeaveBehindScreen({
         estimated_value: fd.get('estimated_value') ? Number(fd.get('estimated_value')) : null,
         sub_location_id: (fd.get('sub_location_id') as string) || null,
         keeping:         fd.get('keeping') === 'true',
-        notes:           (fd.get('notes') as string).trim() || null,
+        notes:           optionalText(fd, 'notes'),
       });
       setLeaveBehinds((prev) => [...prev, lb]);
       setShowForm(false);
@@ -998,7 +1006,7 @@ function NewItemsScreen({
     try {
       const entry = await addFlipNewItem(flip.id, {
         description:     desc.trim(),
-        serial_number:   (fd.get('serial_number') as string).trim() || null,
+        serial_number:   isBatch ? null : optionalText(fd, 'serial_number'),
         is_batch:        isBatch,
         batch_category:  isBatch ? (fd.get('batch_category') as string) : null,
         condition:       fd.get('condition') as string,
@@ -1008,7 +1016,7 @@ function NewItemsScreen({
         cost_basis:      fd.get('cost_basis') as string,
         cost_source:     fd.get('cost_source') as string,
         sub_location_id: (fd.get('sub_location_id') as string) || null,
-        notes:           (fd.get('notes') as string).trim() || null,
+        notes:           optionalText(fd, 'notes'),
       });
       setNewItems((prev) => [...prev, entry]);
       setShowForm(false);
@@ -1224,6 +1232,13 @@ function NewItemsScreen({
               ))}
             </select>
           )}
+
+          <textarea
+            name="notes"
+            rows={2}
+            placeholder="Notes (optional)"
+            className="w-full rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green resize-none"
+          />
 
           <div className="flex gap-2">
             <button
