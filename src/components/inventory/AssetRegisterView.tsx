@@ -30,7 +30,6 @@ export function ItemEditPanel({
   const [condition, setCondition] = useState<InvItemCondition>(item.condition);
   const [isDonated, setIsDonated] = useState(item.is_donated);
   const [subLocationId, setSubLocationId] = useState(item.sub_location_id ?? '');
-  const [whoHasIt, setWhoHasIt] = useState(item.who_has_it ?? '');
   const [notes, setNotes] = useState(item.notes ?? '');
   const [reviewFlag, setReviewFlag] = useState(item.review_flag ?? '');
   const [filingStatus, setFilingStatus] = useState<InvFilingStatus>(item.filing_status);
@@ -59,7 +58,6 @@ export function ItemEditPanel({
         condition,
         is_donated: isDonated,
         sub_location_id: subLocationId || null,
-        who_has_it: whoHasIt.trim() || null,
         notes: notes.trim() || null,
         review_flag: reviewFlag.trim() || null,
         filing_status: filingStatus,
@@ -157,10 +155,6 @@ export function ItemEditPanel({
           {itemStatus === 'removed' && item.status !== 'removed' && (
             <p className="text-xs text-sparrow-gold mt-1">Removed date will be set to today.</p>
           )}
-        </div>
-        <div className="sm:col-span-2">
-          <label className={labelCls}>Who has it (if off-site)</label>
-          <input className={inputCls} value={whoHasIt} onChange={(e) => setWhoHasIt(e.target.value)} />
         </div>
         <div className="sm:col-span-2">
           <label className={labelCls}>Notes</label>

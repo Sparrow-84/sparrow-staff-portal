@@ -20,7 +20,6 @@ const EMPTY = {
   year: '',
   bentonSchedule: 'schedule_5a' as InvBentonSchedule,
   filingStatus: 'added' as InvFilingStatus,
-  whoHasIt: '',
   notes: '',
   reviewFlag: '',
 };
@@ -89,7 +88,6 @@ export function AddItemPanel({
         acquired_date: year ? `${year}-01-01` : null,
         benton_schedule: form.bentonSchedule,
         filing_status: form.filingStatus,
-        who_has_it: form.whoHasIt.trim() || null,
         notes: form.notes.trim() || null,
         review_flag: form.reviewFlag.trim() || null,
       };
@@ -280,15 +278,6 @@ export function AddItemPanel({
             value={form.serialNumber}
             onChange={(e) => set({ serialNumber: e.target.value })}
             placeholder="If visible on the item"
-            className="field-input"
-          />
-        </div>
-
-        <div>
-          <label className="field-label">Who has it</label>
-          <input
-            value={form.whoHasIt}
-            onChange={(e) => set({ whoHasIt: e.target.value })}
             className="field-input"
           />
         </div>

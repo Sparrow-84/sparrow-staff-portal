@@ -268,7 +268,6 @@ export interface NewRegisterItem {
   acquired_date: string | null;
   benton_schedule: InvBentonSchedule;
   filing_status: import('./inventory-types').InvFilingStatus;
-  who_has_it: string | null;
   notes: string | null;
   review_flag: string | null;
 }

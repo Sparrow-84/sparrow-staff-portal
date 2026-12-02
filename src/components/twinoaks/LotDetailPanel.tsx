@@ -442,6 +442,10 @@ export function LotDetailPanel({
     startMoveOutTransition(async () => {
       try {
         await moveOutTenant(tenant.id, space.id, reason, moveOutDate);
+        // Members were just archived — reload so the panel (and the edit form,
+        // which seeds from this list) doesn't keep showing them. A stale list
+        // here + Save would re-create the household on the now-vacant lot.
+        await loadRelated(space.id);
         onChanged();
         setShowMoveOut(false);
         setMode('view');

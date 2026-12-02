@@ -116,9 +116,6 @@ function FilingItemRow({ item }: { item: FilingItem }) {
             {item.filed_as && item.filed_as !== item.description && (
               <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">internal: {item.description}</p>
             )}
-            {item.who_has_it && (
-              <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">off-site: {item.who_has_it}</p>
-            )}
             {item.review_flag && (
               <p className="text-xs text-sparrow-gold mt-0.5">⚠ {item.review_flag}</p>
             )}

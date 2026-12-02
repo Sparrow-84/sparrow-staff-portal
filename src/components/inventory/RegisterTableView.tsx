@@ -25,7 +25,7 @@ const SCHEDULE_BARE: Record<InvBentonSchedule, string> = {
 type ColKey =
   | 'schedule' | 'description' | 'building' | 'room' | 'serial' | 'condition'
   | 'donated' | 'year' | 'qty' | 'cost_each' | 'total' | 'filing_status' | 'status'
-  | 'flag' | 'notes' | 'who_has_it' | 'batch' | 'batch_category' | 'reconciled';
+  | 'flag' | 'notes' | 'batch' | 'batch_category' | 'reconciled';
 type SortDir = 'asc' | 'desc';
 
 const FILING_ORDER: Record<string, number> = { not_filed: 0, added: 1, updated: 2, carried_over: 3 };
@@ -86,8 +86,6 @@ function compare(a: RegisterItem, b: RegisterItem, key: ColKey): number {
       return Number(!!a.review_flag) - Number(!!b.review_flag);
     case 'notes':
       return Number(!!a.notes) - Number(!!b.notes);
-    case 'who_has_it':
-      return (a.who_has_it ?? '').localeCompare(b.who_has_it ?? '');
     case 'batch':
       return Number(a.is_batch) - Number(b.is_batch);
     case 'batch_category':
@@ -124,7 +122,6 @@ const COLUMNS: GridColumn<ColKey>[] = [
   { key: 'status', label: 'Status', defaultWidth: 110 },
   { key: 'flag', label: 'Review Flag', defaultWidth: 220 },
   { key: 'notes', label: 'Notes', defaultWidth: 220 },
-  { key: 'who_has_it', label: 'Who Has It', defaultWidth: 140 },
   { key: 'batch', label: 'Batch', defaultWidth: 70 },
   { key: 'batch_category', label: 'Batch Category', defaultWidth: 210 },
   { key: 'reconciled', label: 'Reconciled', defaultWidth: 100 },
@@ -354,8 +351,6 @@ export function RegisterTableView({
         return <ExpandableText value={item.review_flag} placeholder="No open questions" onSave={(v) => save({ review_flag: v })} />;
       case 'notes':
         return <ExpandableText value={item.notes} placeholder="No notes" onSave={(v) => save({ notes: v })} />;
-      case 'who_has_it':
-        return <InlineText value={item.who_has_it ?? ''} placeholder="—" onSave={(v) => save({ who_has_it: v.trim() || null })} />;
       case 'batch':
         return (
           <InlineCheckbox
