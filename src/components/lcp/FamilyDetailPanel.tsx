@@ -88,6 +88,8 @@ import {
   updateFamily,
   updateHomework,
   updateHouseholdChild,
+  fetchFamilyExcludedFromImpact,
+  setFamilyExcludedFromImpact,
 } from '@/lib/lcp';
 import { money, dayLabel, dobLabel, dueLabel, isFeeOverdue, isNoteEditable, isOverdue, ageFromDob } from '@/lib/lcp-format';
 import { Drawer } from './Drawer';
@@ -97,7 +99,7 @@ import { ComplianceLabelPicker } from './ComplianceLabelPicker';
 import { LabelPill } from '@/components/LabelPill';
 import { RichTextField, RichOrPlainView } from './RichText';
 import { currentConsentFor, isClearedToPublish, type StoryLayer2Consent } from '@/lib/stories';
-import { IntakeFormsSection } from './IntakeFormsSection';
+import { IntakeFormsSection, SignedFormsFolderLink } from './IntakeFormsSection';
 
 export type FamilyDetailTab = 'general' | 'children' | 'consent' | 'progress' | 'finance' | 'compliance' | 'goals' | 'homework' | 'messages' | 'notes';
 type Tab = FamilyDetailTab;
@@ -223,7 +225,7 @@ export function FamilyDetailPanel({
   if (!family) return null;
 
   return (
-    <Drawer open={open} onClose={onClose} title={familyDisplayName(family)} subtitle={family.login_email} wide>
+    <Drawer open={open} onClose={onClose} title={familyDisplayName(family)} wide>
       <div className="mb-4 inline-flex rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-1 text-xs">
         {TABS.map((t) => (
           <button
@@ -270,6 +272,7 @@ export function FamilyDetailPanel({
       {tab === 'consent' && (
         <>
           <IntakeFormsSection family={family} participantName={householdAdult?.full_name ?? family.display_name} />
+          <SignedFormsFolderLink />
           <ConsentTab adult={householdAdult} consents={consents} />
         </>
       )}
@@ -1706,14 +1709,21 @@ function GeneralInfoTab({
     }
   }, [initialLoadDone, modeDecided, householdAdult]);
   const [moveInRequest, setMoveInRequest] = useState<LcpMoveInRequest | null>(null);
+  // null = migration 0246 not run yet -> the checkbox stays hidden.
+  const [excludedFromImpact, setExcludedFromImpact] = useState<boolean | null>(null);
 
   const reloadRequest = useCallback(async () => {
     setMoveInRequest(await fetchMoveInRequestForFamily(family.id));
   }, [family.id]);
 
+  const reloadExcluded = useCallback(async () => {
+    setExcludedFromImpact(await fetchFamilyExcludedFromImpact(family.id));
+  }, [family.id]);
+
   useEffect(() => {
     void reloadRequest();
-  }, [reloadRequest]);
+    void reloadExcluded();
+  }, [reloadRequest, reloadExcluded]);
 
   // If not yet linked to a Twin Oaks resident record, this creates (or leaves
   // alone) a pending review request for TOC staff — it never writes into
@@ -1732,6 +1742,7 @@ function GeneralInfoTab({
       adult={householdAdult}
       feePayments={feePayments}
       moveInRequest={moveInRequest}
+      excludedFromImpact={excludedFromImpact}
       onEdit={() => setMode('edit')}
     />
   ) : (
@@ -1740,9 +1751,11 @@ function GeneralInfoTab({
       tocSpaces={tocSpaces}
       adult={householdAdult}
       feePayments={feePayments}
+      excludedFromImpact={excludedFromImpact}
       onDone={async () => {
         await onChanged();
         await attemptSync();
+        await reloadExcluded();
         setMode('view');
       }}
       onCancel={() => setMode('view')}
@@ -1909,6 +1922,7 @@ function GeneralInfoView({
   adult,
   feePayments,
   moveInRequest,
+  excludedFromImpact,
   onEdit,
 }: {
   family: Family;
@@ -1916,6 +1930,7 @@ function GeneralInfoView({
   adult: HouseholdAdult | null;
   feePayments: ProgramFeePayment[];
   moveInRequest: LcpMoveInRequest | null;
+  excludedFromImpact: boolean | null;
   onEdit: () => void;
 }) {
   const space = tocSpaces.find((s) => s.id === family.toc_space_id) ?? null;
@@ -1944,6 +1959,9 @@ function GeneralInfoView({
         ) : (
           <p className="mt-1 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">No adult on file.</p>
         )}
+        {family.login_email && (
+          <p className="break-all text-sm text-sparrow-gray dark:text-sparrow-dark-gray">{family.login_email}</p>
+        )}
         <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Children's names, birthdays, and childcare info now live on the Children tab.</p>
 
         <div className="mt-3">
@@ -1963,28 +1981,40 @@ function GeneralInfoView({
           </p>
         </div>
         <div className="rounded-xl bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-3">
-          <span className="field-label">Move-in date</span>
-          <p className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink">{family.move_in_date ? dayLabel(family.move_in_date) : 'Not set yet'}</p>
-        </div>
-        <div className="rounded-xl bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-3 sm:col-span-2">
           <span className="field-label">Program end date</span>
           <p className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink">{family.program_end_date ? dayLabel(family.program_end_date) : 'Not set yet'}</p>
         </div>
       </div>
 
-      <div>
-        <span className="field-label">Home unit</span>
-        <p className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink">
-          {space ? `Unit ${space.label}${space.designation_label ? ` | ${space.designation_label}` : ''}` : 'Not assigned yet'}
-        </p>
-        {space && (
-          <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-            {[space.street_number, space.street_name].filter(Boolean).join(' ') || 'No address on file'}
-          </p>
-        )}
+      {/* Move-in date and home unit sit together: Twin Oaks only hears about a
+          move-in once both are set. */}
+      <div className="rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border p-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <span className="field-label">Move-in date</span>
+            <p className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink">{family.move_in_date ? dayLabel(family.move_in_date) : 'Not set yet'}</p>
+          </div>
+          <div>
+            <span className="field-label">Home unit</span>
+            <p className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink">
+              {space ? `Unit ${space.label}${space.designation_label ? ` | ${space.designation_label}` : ''}` : 'Not assigned yet'}
+            </p>
+            {space && (
+              <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                {[space.street_number, space.street_name].filter(Boolean).join(' ') || 'No address on file'}
+              </p>
+            )}
+          </div>
+        </div>
         <SyncStatus family={family} moveInRequest={moveInRequest} />
         <TocMoveOutBox family={family} />
       </div>
+
+      {excludedFromImpact && (
+        <p className="rounded-lg bg-sparrow-mist dark:bg-sparrow-dark-surface2 px-3 py-2 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+          Not counted in impact numbers.
+        </p>
+      )}
 
       <div className={`flex items-center justify-between rounded-xl px-4 py-3 ${overdue ? 'bg-priority-p1/10' : 'bg-sparrow-green/10'}`}>
         <span className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink">Program fee status</span>
@@ -2001,6 +2031,7 @@ function GeneralInfoEdit({
   tocSpaces,
   adult,
   feePayments,
+  excludedFromImpact,
   onDone,
   onCancel,
 }: {
@@ -2008,6 +2039,7 @@ function GeneralInfoEdit({
   tocSpaces: TocSpaceSlim[];
   adult: HouseholdAdult | null;
   feePayments: ProgramFeePayment[];
+  excludedFromImpact: boolean | null;
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -2019,10 +2051,25 @@ function GeneralInfoEdit({
   const [moveInDate, setMoveInDate] = useState(family.move_in_date ?? '');
   const [programEndDate, setProgramEndDate] = useState(family.program_end_date ?? '');
   const [spaceId, setSpaceId] = useState(family.toc_space_id ?? '');
+  const [excluded, setExcluded] = useState(excludedFromImpact ?? false);
   const [busy, setBusy] = useState(false);
+  const [moveInError, setMoveInError] = useState<string | null>(null);
   const overdue = isFeeOverdue(family.move_in_date, family.status, feePayments.map((p) => p.paid_date));
 
   async function save() {
+    // Twin Oaks only gets the move-in once BOTH are set, so they're required
+    // together. Only checked when one of them is being changed, so an older
+    // record never blocks an unrelated edit.
+    const moveInChanged = moveInDate !== (family.move_in_date ?? '') || spaceId !== (family.toc_space_id ?? '');
+    if (moveInChanged && moveInDate && !spaceId) {
+      setMoveInError('Select Home Unit to submit.');
+      return;
+    }
+    if (moveInChanged && spaceId && !moveInDate) {
+      setMoveInError('Select Move-in Date to submit.');
+      return;
+    }
+    setMoveInError(null);
     setBusy(true);
     try {
       if (adultName.trim() || adultPhone.trim() || adultDob) {
@@ -2047,6 +2094,9 @@ function GeneralInfoEdit({
       if (onboardingStartDate !== onboardingDefault) patch.onboarding_start_date = onboardingStartDate || null;
       if (programEndDate !== (family.program_end_date ?? '')) patch.program_end_date = programEndDate || null;
       if (Object.keys(patch).length > 0) await updateFamily(family.id, patch);
+      if (excludedFromImpact !== null && excluded !== excludedFromImpact) {
+        await setFamilyExcludedFromImpact(family.id, excluded);
+      }
 
       onDone();
     } finally {
@@ -2096,6 +2146,13 @@ function GeneralInfoEdit({
               className="field-input mt-0 max-w-[10rem]"
             />
           </div>
+          <div className="grid grid-cols-[5rem_1fr] items-baseline gap-2">
+            <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Email</span>
+            <div className="min-w-0">
+              <p className="break-all text-sm text-sparrow-ink dark:text-sparrow-dark-ink">{family.login_email || '—'}</p>
+              <p className="text-[11px] text-sparrow-gray dark:text-sparrow-dark-gray">Her portal sign-in. To change it, ask an admin.</p>
+            </div>
+          </div>
           <p className="pt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Children's names, birthdays, and childcare info now live on the Children tab.</p>
         </div>
 
@@ -2128,15 +2185,6 @@ function GeneralInfoEdit({
           </p>
         </div>
         <div className="rounded-xl bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-3">
-          <span className="field-label">Move-in date</span>
-          <input
-            type="date"
-            value={moveInDate}
-            onChange={(e) => setMoveInDate(e.target.value)}
-            className="mt-0.5 w-full rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-2 py-1 text-sm"
-          />
-        </div>
-        <div className="rounded-xl bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-3 sm:col-span-2">
           <span className="field-label">Program end date</span>
           <input
             type="date"
@@ -2150,17 +2198,45 @@ function GeneralInfoEdit({
         </div>
       </div>
 
-      <div>
-        <span className="field-label">Home unit</span>
-        <select value={spaceId} onChange={(e) => setSpaceId(e.target.value)} className="field-input">
-          <option value="">Not assigned yet</option>
-          {tocSpaces.map((s) => (
-            <option key={s.id} value={s.id}>
-              Unit {s.label}{s.designation_label ? ` | ${s.designation_label}` : ''}
-            </option>
-          ))}
-        </select>
+      {/* Move-in date and home unit together -- Twin Oaks needs both. */}
+      <div className={`rounded-xl border p-4 ${moveInError ? 'border-priority-p1' : 'border-sparrow-rule dark:border-sparrow-dark-border'}`}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor={`move-in-${family.id}`} className="field-label">Move-in date</label>
+            <input
+              id={`move-in-${family.id}`}
+              type="date"
+              value={moveInDate}
+              onChange={(e) => { setMoveInDate(e.target.value); setMoveInError(null); }}
+              className="field-input mt-0.5"
+            />
+          </div>
+          <div>
+            <label htmlFor={`home-unit-${family.id}`} className="field-label">Home unit</label>
+            <select
+              id={`home-unit-${family.id}`}
+              value={spaceId}
+              onChange={(e) => { setSpaceId(e.target.value); setMoveInError(null); }}
+              className="field-input mt-0.5"
+            >
+              <option value="">Not assigned yet</option>
+              {tocSpaces.map((s) => (
+                <option key={s.id} value={s.id}>
+                  Unit {s.label}{s.designation_label ? ` | ${s.designation_label}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        {moveInError && <p className="mt-2 text-sm font-medium text-priority-p1" role="alert">{moveInError}</p>}
       </div>
+
+      {excludedFromImpact !== null && (
+        <label className="flex items-center gap-2 text-sm text-sparrow-ink dark:text-sparrow-dark-ink">
+          <input type="checkbox" checked={excluded} onChange={(e) => setExcluded(e.target.checked)} />
+          Not counted in impact numbers
+        </label>
+      )}
 
       <div className={`flex items-center justify-between rounded-xl px-4 py-3 ${overdue ? 'bg-priority-p1/10' : 'bg-sparrow-green/10'}`}>
         <span className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink">Program fee status</span>

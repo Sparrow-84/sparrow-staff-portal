@@ -20,6 +20,21 @@ import {
 //   -> countersigner signs from the role inbox -> SignWell's webhook marks it done.
 // Nothing here marks a packet signed except the explicit backup-link button.
 
+// The Drive folder where signed LCP participant files are filed by name
+// (Susanna moves them there from the SignWell inbox). One link for every
+// family -- nothing to set per document. Access is granted in Drive itself.
+// Empty = button hidden.
+const SIGNED_FORMS_FOLDER_URL = 'https://drive.google.com/drive/folders/1DCzsxFoqtjujqaN5uPF_Y8H6okkDjTIz';
+
+export function SignedFormsFolderLink() {
+  if (!SIGNED_FORMS_FOLDER_URL) return null;
+  return (
+    <a className="btn-secondary mb-6 inline-flex" href={SIGNED_FORMS_FOLDER_URL} target="_blank" rel="noreferrer">
+      Open signed forms in Google Drive
+    </a>
+  );
+}
+
 function fmtDate(iso: string | null): string {
   if (!iso) return '';
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -167,7 +182,7 @@ export function IntakeFormsSection({ family, participantName }: { family: Family
           </dl>
           <ul className="list-disc pl-5 text-sm">{unsent.map((r) => <li key={r.packet.key}>{r.packet.label}</li>)}</ul>
           <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-            This is the email {participantName} logs into the portal with. If it's wrong, cancel and fix it in General Info first.
+            This is the email {participantName} logs into the portal with. If it's wrong, cancel and ask an admin to fix it first.
           </p>
           <div className="flex flex-wrap gap-2">
             <button className="btn-primary" onClick={() => void doSend()} disabled={sending || !email}>

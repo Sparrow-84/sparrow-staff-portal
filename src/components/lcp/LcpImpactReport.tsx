@@ -5,6 +5,7 @@ import {
   fetchAllOutcomeCheckins,
   fetchFamilies,
   fetchImpactAttendance,
+  fetchImpactExcludedFamilyIds,
 } from '@/lib/lcp';
 import { dayLabel } from '@/lib/lcp-format';
 import {
@@ -47,14 +48,17 @@ export function LcpImpactReport({ onOpenFamily }: { onOpenFamily: (id: string) =
     let cancelled = false;
     (async () => {
       try {
-        const [active, past, children, checkins, att] = await Promise.all([
+        const [active, past, children, checkins, att, excluded] = await Promise.all([
           fetchFamilies(true),
           fetchFamilies(false),
           fetchAllHouseholdChildrenSlim(),
           fetchAllOutcomeCheckins(),
           fetchImpactAttendance('2000-01-01'),
+          fetchImpactExcludedFamilyIds(),
         ]);
-        if (!cancelled) setData({ families: [...active, ...past], children, checkins, logs: att.logs, attendance: att.attendance });
+        // "Not counted in impact numbers" families (e.g. a staff test pilot) never enter the report.
+        const families = [...active, ...past].filter((f) => !excluded.has(f.id));
+        if (!cancelled) setData({ families, children, checkins, logs: att.logs, attendance: att.attendance });
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load the report.');
       }

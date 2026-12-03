@@ -111,6 +111,29 @@ export async function fetchFamilies(active = true): Promise<Family[]> {
   );
 }
 
+// ── "Not counted in impact numbers" (migration 0246) ─────────────────
+// Read with its own small queries, not in fetchFamilies(): a missing column
+// there would knock fetchFamilies onto its bare-bones fallback select.
+
+/** Families left out of the Impact Report. Empty if 0246 hasn't run yet. */
+export async function fetchImpactExcludedFamilyIds(): Promise<Set<string>> {
+  const { data, error } = await supabase.from('families').select('id').eq('excluded_from_impact', true);
+  if (error) return new Set();
+  return new Set((data ?? []).map((r: { id: string }) => r.id));
+}
+
+/** This family's checkbox value, or null if 0246 hasn't run yet (hide the checkbox). */
+export async function fetchFamilyExcludedFromImpact(familyId: string): Promise<boolean | null> {
+  const { data, error } = await supabase.from('families').select('excluded_from_impact').eq('id', familyId).maybeSingle();
+  if (error || !data) return null;
+  return !!(data as { excluded_from_impact: boolean }).excluded_from_impact;
+}
+
+export async function setFamilyExcludedFromImpact(familyId: string, excluded: boolean): Promise<void> {
+  const { error } = await supabase.from('families').update({ excluded_from_impact: excluded }).eq('id', familyId);
+  if (error) throw new Error(error.message);
+}
+
 /** What LCP staff should see instead of the raw household last name — the
  *  mother's full name when we have one on file, falling back to the
  *  last-name-only display_name for households whose adult record is still
