@@ -25,6 +25,7 @@ import { FreshnessStamp } from './Freshness';
 import { ServiceDetailPanel } from './ServiceDetailPanel';
 import { ServiceFormPanel } from './ServiceFormPanel';
 import { ReviewPanel } from './ReviewPanel';
+import { ReviewInbox, shortDay } from './ReviewInbox';
 import { PrintList } from './PrintList';
 import { ImportantNumbersTab } from './ImportantNumbersTab';
 import { WHERE_OPTIONS } from '@/lib/locations';
@@ -241,32 +242,16 @@ export function ResidentServicesRoom() {
       )}
 
       {reviews.length > 0 && (
-        <section className="mt-6 rounded-xl border border-amber-300 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10 p-4">
-          <h2 className="font-serif text-lg font-semibold">To review ({reviews.length})</h2>
-          <p className="mt-0.5 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-            Organizations sent over from Partnerships, or added here. Nothing here is checked or on the main list until you review it.
-          </p>
-          <div className="mt-3 grid gap-2 md:grid-cols-2">
-            {reviews.map((r) => (
-              <button
-                key={r.id}
-                onClick={() => setReviewId(r.id)}
-                className="rounded-lg border border-amber-200 dark:border-amber-500/30 bg-white dark:bg-sparrow-dark-surface px-3 py-2.5 text-left transition hover:border-sparrow-green"
-              >
-                <span className="block font-medium">{r.partner?.name ?? 'Organization'}</span>
-                <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-                  {r.added_by_resident_services ? 'Added' : 'Sent'} {new Date(r.sent_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                  {nameFor(r.sent_by) ? ` by ${nameFor(r.sent_by)}` : ''}
-                  {(() => {
-                    const n = allServices.filter((s) => s.needs_review && s.partner_id === r.partner_id).length;
-                    if (r.added_by_resident_services) return ' · no programs yet';
-                    return n ? ` · ${n} program${n === 1 ? '' : 's'} added` : '';
-                  })()}
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
+        <ReviewInbox
+          reviews={reviews}
+          describe={(r) => {
+            const n = allServices.filter((s) => s.needs_review && s.partner_id === r.partner_id).length;
+            return `${r.added_by_resident_services ? 'Added' : 'Sent'} ${shortDay(r.sent_at)}`
+              + (nameFor(r.sent_by) ? ` by ${nameFor(r.sent_by)}` : '')
+              + (r.added_by_resident_services ? ' · no programs yet' : n ? ` · ${n} program${n === 1 ? '' : 's'} added` : '');
+          }}
+          onOpen={(id) => setReviewId(id)}
+        />
       )}
 
       <div className="mt-6 flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
