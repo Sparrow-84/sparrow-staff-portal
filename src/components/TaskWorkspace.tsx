@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
-import { deleteTask, setTaskStatus, updateTask } from '@/lib/data';
+import { deleteTask, INV_REMINDER_LOCKED_MSG, isLockedInvReminder, setTaskStatus, updateTask } from '@/lib/data';
 import type { Profile, TaskComment, TaskStatus, TaskWithPeople } from '@/lib/types';
 import { TaskPanel } from './TaskPanel';
 import { TaskListView } from './tasks/TaskListView';
@@ -133,6 +133,10 @@ export function TaskWorkspace({ currentUser, profiles, tasks, comments, today, o
   }
   function toggleDone(t: TaskWithPeople) {
     if (delegatedIds.has(t.id)) return;
+    if (isLockedInvReminder(t)) {
+      window.alert(INV_REMINDER_LOCKED_MSG);
+      return;
+    }
     startTransition(async () => {
       await setTaskStatus(t.id, t.status === 'done' ? 'todo' : 'done');
       onChanged();
@@ -142,6 +146,10 @@ export function TaskWorkspace({ currentUser, profiles, tasks, comments, today, o
     if (delegatedIds.has(taskId)) return;
     const t = tasks.find((x) => x.id === taskId);
     if (!t || t.status === status) return;
+    if (status === 'done' && isLockedInvReminder(t)) {
+      window.alert(INV_REMINDER_LOCKED_MSG);
+      return;
+    }
     startTransition(async () => {
       await setTaskStatus(taskId, status);
       onChanged();

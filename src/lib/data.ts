@@ -64,6 +64,15 @@ export async function updateTask(id: string, patch: Partial<TaskInput>): Promise
   if (error) throw new Error(error.message);
 }
 
+/** Monthly inventory reminders (0162) only clear when the sheet is submitted —
+ * staff can't check them off by hand (0250 enforces this in the database too). */
+export const INV_REMINDER_LOCKED_MSG =
+  'This reminder checks itself off when the inventory sheet is submitted. Go to My Inventory to submit it.';
+
+export function isLockedInvReminder(t: { source_system: string | null; source_ref: string | null; status: TaskStatus }): boolean {
+  return t.source_system === 'inv' && !!t.source_ref?.startsWith('monthly:') && t.status !== 'done';
+}
+
 export async function setTaskStatus(id: string, status: TaskStatus): Promise<void> {
   const { error } = await supabase.from('tasks').update({ status }).eq('id', id);
   if (error) throw new Error(error.message);

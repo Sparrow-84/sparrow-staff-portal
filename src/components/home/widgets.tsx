@@ -4,7 +4,7 @@ import type { AppNotification } from '@/lib/social';
 import type { QuickWin } from '@/lib/quickwins';
 import type { CalendarEvent } from '@/lib/calendar';
 import type { View } from '../Sidebar';
-import { acceptTask, deferTask, pushBackTask, setTaskStatus } from '@/lib/data';
+import { acceptTask, deferTask, INV_REMINDER_LOCKED_MSG, isLockedInvReminder, pushBackTask, setTaskStatus } from '@/lib/data';
 import { markAllRead, markRead } from '@/lib/social';
 import { addQuickWinNote, QUICK_WIN_EMOJI } from '@/lib/quickwins';
 import { expandEvents, KIND_LABEL, getLayerPill } from '@/lib/calendar';
@@ -101,6 +101,10 @@ function TodayTasksWidget({ ctx }: { ctx: WidgetContext }) {
     .sort((a, b) => a.priority.localeCompare(b.priority));
 
   function complete(t: TaskWithPeople) {
+    if (isLockedInvReminder(t)) {
+      window.alert(INV_REMINDER_LOCKED_MSG);
+      return;
+    }
     setFading((s) => new Set(s).add(t.id));
     const write = setTaskStatus(t.id, 'done');
     const tid = window.setTimeout(() => {

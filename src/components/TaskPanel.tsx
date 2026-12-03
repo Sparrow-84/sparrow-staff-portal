@@ -14,6 +14,8 @@ import {
   createTask,
   deleteTask,
   deleteFutureRecurringTasks,
+  INV_REMINDER_LOCKED_MSG,
+  isLockedInvReminder,
   notifyTaskCommentMentions,
   updateTask,
   updateFutureRecurringTasks,
@@ -586,8 +588,11 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
               >
                 <option value="todo">To do</option>
                 <option value="in_progress">In progress</option>
-                <option value="done">Done</option>
+                <option value="done" disabled={!!task && isLockedInvReminder(task)}>Done</option>
               </select>
+              {task && isLockedInvReminder(task) && (
+                <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{INV_REMINDER_LOCKED_MSG}</p>
+              )}
             </div>
           </div>
 
