@@ -19,12 +19,13 @@ export function WebChangesBox({
   onChanged: () => void;
 }) {
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [confirmUndo, setConfirmUndo] = useState<string | null>(null);
+  // Both buttons take a second click to confirm (decided 2026-12-03).
+  const [confirm, setConfirm] = useState<{ id: string; action: 'publish' | 'undo' } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const run = async (id: string, fn: () => Promise<void>) => {
     setBusyId(id); setError(null);
-    try { await fn(); setConfirmUndo(null); onChanged(); }
+    try { await fn(); setConfirm(null); onChanged(); }
     catch (e) { setError(e instanceof Error ? e.message : 'Could not save.'); }
     finally { setBusyId(null); }
   };
@@ -61,34 +62,42 @@ export function WebChangesBox({
                   </div>
                 ))}
               </dl>
-              {canDecide && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={() => void run(c.service_id, () => publishWebChange(c.service_id))}
-                    disabled={busyId === c.service_id}
-                    className="btn-primary px-3 py-1.5 text-sm"
-                  >
-                    Publish this change
-                  </button>
-                  {confirmUndo === c.service_id ? (
-                    <span className="flex flex-wrap items-center gap-2 text-xs">
-                      Put the old details back everywhere, including the Partnerships Directory?
-                      <button onClick={() => setConfirmUndo(null)} className="btn-ghost px-2 py-1 text-xs">Keep the change</button>
-                      <button
-                        onClick={() => void run(c.service_id, () => undoWebChange(c.service_id))}
-                        disabled={busyId === c.service_id}
-                        className="btn-secondary px-2.5 py-1 text-xs"
-                      >
-                        Undo it
+              {canDecide && (() => {
+                const picked = confirm?.id === c.service_id ? confirm.action : null;
+                const busy = busyId === c.service_id;
+                if (picked === 'publish') {
+                  return (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button onClick={() => void run(c.service_id, () => publishWebChange(c.service_id))} disabled={busy} className="btn-primary px-3 py-1.5 text-sm">
+                        {busy ? 'Publishing…' : 'Confirm publish'}
                       </button>
-                    </span>
-                  ) : (
-                    <button onClick={() => setConfirmUndo(c.service_id)} className="btn-secondary px-3 py-1.5 text-sm">
+                      <button onClick={() => setConfirm(null)} disabled={busy} className="btn-ghost px-3 py-1.5 text-sm">Cancel</button>
+                      <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">The website will show the new details.</span>
+                    </div>
+                  );
+                }
+                if (picked === 'undo') {
+                  return (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button onClick={() => void run(c.service_id, () => undoWebChange(c.service_id))} disabled={busy} className="btn-secondary px-3 py-1.5 text-sm">
+                        {busy ? 'Undoing…' : 'Confirm undo'}
+                      </button>
+                      <button onClick={() => setConfirm(null)} disabled={busy} className="btn-ghost px-3 py-1.5 text-sm">Cancel</button>
+                      <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">The old details go back everywhere, including the Partnerships Directory.</span>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button onClick={() => setConfirm({ id: c.service_id, action: 'publish' })} className="btn-primary px-3 py-1.5 text-sm">
+                      Publish this change
+                    </button>
+                    <button onClick={() => setConfirm({ id: c.service_id, action: 'undo' })} className="btn-secondary px-3 py-1.5 text-sm">
                       Undo this change
                     </button>
-                  )}
-                </div>
-              )}
+                  </div>
+                );
+              })()}
             </div>
           );
         })}
