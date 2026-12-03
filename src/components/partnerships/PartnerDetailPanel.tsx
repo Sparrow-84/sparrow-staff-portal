@@ -54,14 +54,12 @@ import {
   fetchPartnerInfoChecked,
   fetchServicesForPartner,
   markPartnerInfoChecked,
-  markServiceChecked,
   sendToResidentServices,
   type PartnerInfoChecked,
   type ResidentService,
   type ServiceReview,
 } from '@/lib/resident-services';
 import { FreshnessStamp, StillCorrectButton } from '../resident-services/Freshness';
-import { ServiceFormPanel } from '../resident-services/ServiceFormPanel';
 import { OrgContacts } from './OrgContacts';
 import { OrgAddresses } from './OrgAddresses';
 import { CheckinList } from './Checkins';
@@ -135,8 +133,6 @@ export function PartnerDetailPanel({
   // Resident Services links (migration 0199) -- both quietly empty until it runs.
   const [services, setServices] = useState<ResidentService[]>([]);
   const [infoChecked, setInfoChecked] = useState<PartnerInfoChecked | null>(null);
-  const [serviceFormOpen, setServiceFormOpen] = useState(false);
-  const [editingService, setEditingService] = useState<ResidentService | null>(null);
   // Migration 0206: the open "To review" item in Resident Services, if any.
   const [rsReview, setRsReview] = useState<{ review: ServiceReview | null; available: boolean }>({ review: null, available: false });
   const [sendingToRs, setSendingToRs] = useState(false);
@@ -908,26 +904,19 @@ export function PartnerDetailPanel({
                     </div>
                     <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{s.serves.join(' · ')}{s.hours ? ` · ${s.hours}` : ''}</p>
                     <div className="flex flex-wrap items-center gap-2">
+                      {/* Read-only here (decided 2026-12-03): programs are the Resident Services
+                          Coordinator's to keep, and what reaches the website goes through them. */}
                       {s.needs_review ? (
                         <span className="rounded-full bg-amber-50 dark:bg-amber-500/15 px-2.5 py-0.5 text-xs text-amber-800 dark:text-amber-300">Waiting for review</span>
                       ) : (
-                        <>
-                          <FreshnessStamp checkedAt={s.last_checked_at} checkedBy={s.last_checked_by} how={s.last_checked_how} nameFor={nameFor} />
-                          <StillCorrectButton onConfirm={async (how) => { await markServiceChecked(s.id, how, currentUserId); await reload(); }} />
-                        </>
+                        <FreshnessStamp checkedAt={s.last_checked_at} checkedBy={s.last_checked_by} how={s.last_checked_how} nameFor={nameFor} />
                       )}
-                      <button
-                        onClick={() => { setEditingService(s); setServiceFormOpen(true); }}
-                        className="text-xs font-medium text-sparrow-green dark:text-sparrow-dark-green hover:underline"
-                      >
-                        Edit
-                      </button>
                     </div>
                   </div>
                 ))}
               </div>
             )}
-            <p className="text-[11px] text-sparrow-gray dark:text-sparrow-dark-gray">Publishing to the website happens in the Resident Services room.</p>
+            <p className="text-[11px] text-sparrow-gray dark:text-sparrow-dark-gray">Programs are kept up to date, and put on the website, in the Resident Services room. If something here looks wrong, tell the Resident Services Coordinator.</p>
           </section>
         )}
 
@@ -1252,15 +1241,6 @@ export function PartnerDetailPanel({
 
       </div>
     </Drawer>
-    {/* Sibling, not nested: the drawer slides in with a transform, which would trap a nested fixed panel. */}
-    <ServiceFormPanel
-      open={serviceFormOpen}
-      service={editingService}
-      partners={[partner]}
-      presetPartnerId={partner.id}
-      onClose={() => setServiceFormOpen(false)}
-      onSaved={() => void reload()}
-    />
     </>
   );
 }

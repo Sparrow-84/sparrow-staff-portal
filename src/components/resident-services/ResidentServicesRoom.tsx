@@ -26,6 +26,8 @@ import { ServiceDetailPanel } from './ServiceDetailPanel';
 import { ServiceFormPanel } from './ServiceFormPanel';
 import { ReviewPanel } from './ReviewPanel';
 import { ReviewInbox, shortDay } from './ReviewInbox';
+import { WebChangesBox } from './WebChangesBox';
+import { fetchPendingWebChanges, type PendingWebChange } from '@/lib/website-approval';
 import { PrintList } from './PrintList';
 import { ImportantNumbersTab } from './ImportantNumbersTab';
 import { WHERE_OPTIONS } from '@/lib/locations';
@@ -62,6 +64,8 @@ export function ResidentServicesRoom() {
   const [numbers, setNumbers] = useState<ResidentNumber[]>([]);
   const [numbersMissing, setNumbersMissing] = useState(false);
   const [numbersCheck, setNumbersCheck] = useState<NumbersCheck | null>(null);
+  // Website changes waiting for the room admin (migration 0249); empty before it runs.
+  const [webChanges, setWebChanges] = useState<PendingWebChange[]>([]);
   // "+ Add an organization" (room) or "Can't find it?" inside "+ Add a program" (program).
   const [addOrgMode, setAddOrgMode] = useState<'room' | 'program' | null>(null);
   const [formAddedOrg, setFormAddedOrg] = useState<{ id: string; name: string } | null>(null);
@@ -78,6 +82,7 @@ export function ResidentServicesRoom() {
       fetchNumbersCheck(),
     ]);
     setNumbersCheck(numCheck);
+    setWebChanges((await fetchPendingWebChanges()) ?? []);
     setNumbers(nums.numbers);
     setNumbersMissing(nums.missing);
     setArchived(arch);
@@ -239,6 +244,15 @@ export function ResidentServicesRoom() {
         <p className="mt-6 rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
           This room is waiting on a database update (migration 0199). It will start working as soon as that runs.
         </p>
+      )}
+
+      {webChanges.length > 0 && (
+        <WebChangesBox
+          changes={webChanges}
+          canDecide={profile?.role === 'admin' || !!profile?.sop_admin_rooms?.includes('resident-services')}
+          nameFor={nameFor}
+          onChanged={() => void load()}
+        />
       )}
 
       {reviews.length > 0 && (
@@ -404,6 +418,11 @@ export function ResidentServicesRoom() {
             <div className="flex flex-wrap items-center gap-2">
               <FreshnessStamp checkedAt={s.last_checked_at} checkedBy={s.last_checked_by} how={s.last_checked_how} nameFor={nameFor} />
               {s.published_at && <span className="text-[11px] font-medium text-sparrow-green dark:text-sparrow-dark-green">On website</span>}
+              {webChanges.some((w) => w.service_id === s.id) && (
+                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-500/15 dark:text-sky-300">
+                  Changed, not reviewed yet
+                </span>
+              )}
             </div>
           </button>
         ))}
