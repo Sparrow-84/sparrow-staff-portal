@@ -138,9 +138,21 @@ export async function getIntakeSigningLink(intakeDocumentId: string): Promise<st
   return r.url;
 }
 
-export async function markIntakeSignedWithBackup(familyId: string, packetKey: string): Promise<void> {
-  const { error } = await supabase.rpc('mark_lcp_intake_backup_signed', { p_family_id: familyId, p_packet_key: packetKey });
-  if (error) throw new Error(error.message);
+/** signedOn = the day she actually signed (YYYY-MM-DD). Needs migration 0247;
+ *  before it runs, falls back to the old call, which records today. */
+export async function markIntakeSignedWithBackup(familyId: string, packetKey: string, signedOn: string): Promise<void> {
+  const { error } = await supabase.rpc('mark_lcp_intake_backup_signed', {
+    p_family_id: familyId,
+    p_packet_key: packetKey,
+    p_signed_on: signedOn,
+  });
+  if (!error) return;
+  if (/p_signed_on|could not find the function/i.test(error.message)) {
+    const { error: e2 } = await supabase.rpc('mark_lcp_intake_backup_signed', { p_family_id: familyId, p_packet_key: packetKey });
+    if (e2) throw new Error(e2.message);
+    return;
+  }
+  throw new Error(error.message);
 }
 
 export async function updateIntakePacket(

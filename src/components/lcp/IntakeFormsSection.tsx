@@ -35,6 +35,11 @@ export function SignedFormsFolderLink() {
   );
 }
 
+function localToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function fmtDate(iso: string | null): string {
   if (!iso) return '';
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -66,7 +71,8 @@ export function IntakeFormsSection({ family, participantName }: { family: Family
   const [rowError, setRowError] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [backupOpen, setBackupOpen] = useState(false);
-  const [confirmBackup, setConfirmBackup] = useState<string | null>(null);
+  // Per packet: the day she signed with the backup link (defaults to today).
+  const [signedOn, setSignedOn] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     const [p, d] = await Promise.all([fetchIntakePackets(), fetchFamilyIntakeDocuments(family.id)]);
@@ -134,10 +140,11 @@ export function IntakeFormsSection({ family, participantName }: { family: Family
   }
 
   async function backupSigned(packetKey: string) {
+    const date = signedOn[packetKey] ?? localToday();
+    if (!date) return;
     setBusyKey(packetKey);
     try {
-      await markIntakeSignedWithBackup(family.id, packetKey);
-      setConfirmBackup(null);
+      await markIntakeSignedWithBackup(family.id, packetKey, date);
       await load();
     } catch (e) {
       setSendError(e instanceof Error ? e.message : 'Could not save that.');
@@ -252,7 +259,7 @@ export function IntakeFormsSection({ family, participantName }: { family: Family
           <summary className="cursor-pointer text-sm font-semibold text-sparrow-gray dark:text-sparrow-dark-gray">Backup: if sending isn't working</summary>
           <p className="mt-2 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
             Open these on this computer with {participantName.split(' ')[0]}, or text them to her. She types her own name and email.
-            Afterward, tap "Signed with the backup link" so this list knows.
+            Afterward, set the day she signed and tap "Mark as signed."
           </p>
           <div className="mt-2 space-y-2">
             {rows.map(({ packet, doc }) => {
@@ -264,14 +271,26 @@ export function IntakeFormsSection({ family, participantName }: { family: Family
                     <span className="flex flex-wrap gap-2">
                       <a className="btn-secondary !px-3 !py-1 text-xs" href={packet.backup_link_url} target="_blank" rel="noreferrer">Open</a>
                       <button className="btn-secondary !px-3 !py-1 text-xs" onClick={() => void copy(packet.backup_link_url!)}>Copy link</button>
-                      {!done && (confirmBackup === packet.key ? (
-                        <>
-                          <button className="btn-primary !px-3 !py-1 text-xs" onClick={() => void backupSigned(packet.key)} disabled={busyKey === packet.key}>Yes, she signed it</button>
-                          <button className="btn-ghost !px-2 !py-1 text-xs" onClick={() => setConfirmBackup(null)}>Cancel</button>
-                        </>
-                      ) : (
-                        <button className="btn-secondary !px-3 !py-1 text-xs" onClick={() => setConfirmBackup(packet.key)}>Signed with the backup link</button>
-                      ))}
+                      {!done && (
+                        <span className="flex flex-wrap items-center gap-2">
+                          <label className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray" htmlFor={`signed-on-${packet.key}`}>Signed on</label>
+                          <input
+                            id={`signed-on-${packet.key}`}
+                            type="date"
+                            max={localToday()}
+                            value={signedOn[packet.key] ?? localToday()}
+                            onChange={(e) => setSignedOn((m) => ({ ...m, [packet.key]: e.target.value }))}
+                            className="rounded-lg border border-sparrow-rule bg-white px-2 py-1 text-xs dark:border-sparrow-dark-border dark:bg-sparrow-dark-surface"
+                          />
+                          <button
+                            className="btn-primary !px-3 !py-1 text-xs"
+                            onClick={() => void backupSigned(packet.key)}
+                            disabled={busyKey === packet.key || !(signedOn[packet.key] ?? localToday())}
+                          >
+                            {busyKey === packet.key ? 'Saving…' : 'Mark as signed'}
+                          </button>
+                        </span>
+                      )}
                     </span>
                   ) : (
                     <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">No backup link set. An admin adds it in Staff Admin → LCP Portal.</span>
