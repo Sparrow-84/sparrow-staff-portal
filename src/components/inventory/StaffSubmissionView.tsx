@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import {
-  fetchMyLocations, fetchSubmissions, fetchActiveFlipForLocation, fetchLocationOwners,
+  fetchMyLocations, fetchSubmissions, fetchActiveFlipForLocation, fetchLocationOwners, fetchOpenFlipFlags,
   type MyLocationAssignment,
 } from '@/lib/inventory';
 import {
   SUBMISSION_STATUS_META, flipStatusLabel, monthName, openSheetPeriod,
-  type InvLocation, type InvMonthlySubmission, type InvHouseFlip, type SheetPeriod,
+  type InvLocation, type InvMonthlySubmission, type InvHouseFlip, type InvFlipFlag, type SheetPeriod,
 } from '@/lib/inventory-types';
 import { MonthlySubmissionForm } from './MonthlySubmissionForm';
 import { HouseFlipWorkflow } from './HouseFlipWorkflow';
@@ -24,6 +24,7 @@ export function StaffSubmissionView() {
   const [assignments,  setAssignments]  = useState<MyLocationAssignment[]>([]);
   const [submissions,  setSubmissions]  = useState<InvMonthlySubmission[]>([]);
   const [activeFlips,  setActiveFlips]  = useState<Record<string, InvHouseFlip | null>>({});
+  const [flipFlags,    setFlipFlags]    = useState<InvFlipFlag[]>([]);
   const [ownerMap,     setOwnerMap]     = useState<Record<string, { id: string; full_name: string } | null>>({});
   const [loading,      setLoading]      = useState(true);
   const [err,          setErr]          = useState('');
@@ -41,9 +42,10 @@ export function StaffSubmissionView() {
       }
       const locs = myAssignments.map((a) => a.location);
       const locIds = locs.map((l) => l.id);
-      const [allSubs, owners, ...flipResults] = await Promise.all([
+      const [allSubs, owners, flags, ...flipResults] = await Promise.all([
         Promise.all(locs.map((l) => fetchSubmissions(l.id))).then((r) => r.flat()),
         fetchLocationOwners(locIds),
+        fetchOpenFlipFlags(),
         ...locs
           .filter((l) => l.is_lcp_house)
           .map((l) => fetchActiveFlipForLocation(l.id).then((f) => ({ locationId: l.id, flip: f }))),
@@ -51,6 +53,7 @@ export function StaffSubmissionView() {
       setAssignments(myAssignments);
       setSubmissions(allSubs);
       setOwnerMap(owners);
+      setFlipFlags(flags as InvFlipFlag[]);
       const flipMap: Record<string, InvHouseFlip | null> = {};
       (flipResults as { locationId: string; flip: InvHouseFlip | null }[]).forEach(
         ({ locationId, flip }) => { flipMap[locationId] = flip; },
@@ -149,6 +152,7 @@ export function StaffSubmissionView() {
                 currentSub={open.sub}
                 recentSubs={getRecentSubs(loc, open.period)}
                 activeFlip={activeFlips[loc.id] ?? null}
+                flipFlag={flipFlags.find((f) => f.location_id === loc.id) ?? null}
                 period={open.period}
                 isOwner={is_owner}
                 ownerName={owner && owner.id !== myId ? owner.full_name.split(' ')[0] : null}
@@ -183,6 +187,7 @@ export function StaffSubmissionView() {
                   currentSub={open.sub}
                   recentSubs={getRecentSubs(loc, open.period)}
                   activeFlip={null}
+                  flipFlag={null}
                   period={open.period}
                   isOwner={is_owner}
                   ownerName={(() => { const o = ownerMap[loc.id]; return o && o.id !== myId ? o.full_name.split(' ')[0] : null; })()}
@@ -203,6 +208,7 @@ function LocationCard({
   currentSub,
   recentSubs,
   activeFlip,
+  flipFlag,
   period,
   isOwner,
   ownerName,
@@ -213,6 +219,7 @@ function LocationCard({
   currentSub: InvMonthlySubmission | undefined;
   recentSubs: InvMonthlySubmission[];
   activeFlip: InvHouseFlip | null;
+  flipFlag: InvFlipFlag | null;
   period: SheetPeriod;
   isOwner: boolean;
   ownerName: string | null;
@@ -292,6 +299,11 @@ function LocationCard({
           <p className="text-xs font-semibold uppercase tracking-wide text-sparrow-gray dark:text-sparrow-dark-gray mb-2">
             House Flip
           </p>
+          {flipFlag && (
+            <p className="mb-2 rounded-lg bg-sparrow-gold/15 px-3 py-2 text-xs text-sparrow-ink dark:text-sparrow-dark-ink">
+              Flip needed — {flipFlag.reason}
+            </p>
+          )}
           {activeFlip ? (
             <button
               onClick={onOpenFlip}

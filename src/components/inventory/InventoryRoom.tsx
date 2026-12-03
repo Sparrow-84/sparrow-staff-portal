@@ -1,16 +1,12 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
-import { fetchRecentFlips, fetchAllLocations } from '@/lib/inventory';
-import {
-  flipStatusLabel,
-  type InvHouseFlip, type InvLocation,
-} from '@/lib/inventory-types';
 import { StaffSubmissionView } from './StaffSubmissionView';
 import { OpsSubmissionsView } from './OpsSubmissionsView';
 import { FilingView } from './FilingView';
 import { ConsumablesForm } from './ConsumablesForm';
 import { HouseFlipWorkflow } from './HouseFlipWorkflow';
 import { AssetRegisterView } from './AssetRegisterView';
+import { HouseFlipsOpsView } from './HouseFlipsOpsView';
 
 type OpsTab = 'submissions' | 'flips' | 'filing' | 'consumables' | 'register';
 
@@ -102,144 +98,6 @@ export function InventoryRoom() {
           <StaffSubmissionView />
         )}
       </div>
-    </div>
-  );
-}
-
-// ── House Flips ops view ──────────────────────────────────────────────────
-
-function HouseFlipsOpsView({
-  onOpenFlip,
-}: {
-  onOpenFlip: (locationId: string, locationName: string) => void;
-}) {
-  const [flips,     setFlips]     = useState<InvHouseFlip[]>([]);
-  const [locations, setLocations] = useState<InvLocation[]>([]);
-  const [loading,   setLoading]   = useState(true);
-  const [err,       setErr]       = useState('');
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [f, locs] = await Promise.all([
-        fetchRecentFlips(20),
-        fetchAllLocations(),
-      ]);
-      setFlips(f);
-      setLocations(locs);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Could not load.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
-
-  const lcpHouses    = locations.filter((l) => l.is_lcp_house);
-  const activeFlips  = flips.filter((f) => f.status !== 'submitted');
-  const activeLocIds = new Set(activeFlips.map((f) => f.location_id));
-
-  if (loading) {
-    return <div className="flex items-center justify-center h-40 text-sparrow-gray dark:text-sparrow-dark-gray text-sm">Loading…</div>;
-  }
-  if (err) {
-    return <p className="text-sm text-priority-p1">{err}</p>;
-  }
-
-  return (
-    <div className="space-y-6">
-      {/* Active flips */}
-      {activeFlips.length > 0 && (
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-sparrow-gray dark:text-sparrow-dark-gray mb-2">
-            Active Flips
-          </p>
-          <ul className="divide-y divide-sparrow-rule dark:divide-sparrow-dark-border rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface overflow-hidden">
-            {activeFlips.map((flip) => (
-              <li key={flip.id}>
-                <button
-                  onClick={() => onOpenFlip(flip.location_id, flip.location?.name ?? '')}
-                  className="w-full flex items-center gap-4 px-4 py-3.5 text-left hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2 transition"
-                >
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">
-                      {flip.location?.name ?? 'Unknown house'}
-                    </p>
-                    <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray mt-0.5">
-                      {flip.initiator?.full_name}
-                      {' · '}
-                      {new Date(flip.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                    </p>
-                  </div>
-                  <span className="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium bg-sparrow-gold/20 text-sparrow-gold">
-                    {flipStatusLabel(flip)}
-                  </span>
-                  <span className="text-sparrow-gray dark:text-sparrow-dark-gray shrink-0">›</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* LCP houses without active flips */}
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-sparrow-gray dark:text-sparrow-dark-gray mb-2">
-          {activeFlips.length > 0 ? 'Other LCP Houses' : 'LCP Houses'}
-        </p>
-        <ul className="divide-y divide-sparrow-rule dark:divide-sparrow-dark-border rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface overflow-hidden">
-          {lcpHouses
-            .filter((l) => !activeLocIds.has(l.id))
-            .map((loc) => (
-              <li key={loc.id}>
-                <button
-                  onClick={() => onOpenFlip(loc.id, loc.name)}
-                  className="w-full flex items-center gap-4 px-4 py-3.5 text-left hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2 transition"
-                >
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">{loc.name}</p>
-                    <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray mt-0.5">No active flip</p>
-                  </div>
-                  <span className="shrink-0 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Start flip →</span>
-                </button>
-              </li>
-            ))}
-          {lcpHouses.filter((l) => !activeLocIds.has(l.id)).length === 0 && (
-            <li className="px-4 py-4 text-sm text-sparrow-gray dark:text-sparrow-dark-gray text-center">
-              All LCP houses have active flips in progress.
-            </li>
-          )}
-        </ul>
-      </div>
-
-      {/* Recent completed flips */}
-      {flips.filter((f) => f.status === 'submitted').length > 0 && (
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-sparrow-gray dark:text-sparrow-dark-gray mb-2">
-            Recently Completed
-          </p>
-          <ul className="divide-y divide-sparrow-rule dark:divide-sparrow-dark-border rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface overflow-hidden">
-            {flips
-              .filter((f) => f.status === 'submitted')
-              .slice(0, 5)
-              .map((flip) => (
-                <li key={flip.id} className="flex items-center gap-4 px-4 py-3.5">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink">{flip.location?.name ?? 'Unknown house'}</p>
-                    <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray mt-0.5">
-                      {flip.submitted_at &&
-                        new Date(flip.submitted_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                    </p>
-                  </div>
-                  <span className="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium bg-sparrow-green/10 text-sparrow-green dark:text-sparrow-dark-green">
-                    Complete
-                  </span>
-                </li>
-              ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }

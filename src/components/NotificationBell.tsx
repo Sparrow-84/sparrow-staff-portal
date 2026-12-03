@@ -19,6 +19,7 @@ const SOURCE_SYSTEM_LABELS: Record<string, string> = {
   crm: 'Partnerships',
   toc: 'Twin Oaks',
   resident_services: 'Resident Services',
+  inv: 'Inventory',
 };
 
 function describe(n: AppNotification): string {

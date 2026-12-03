@@ -127,6 +127,8 @@ export interface InvLocation {
   sort_order: number;
   is_remote: boolean;
   is_lcp_house: boolean;
+  /** 0245: the Twin Oaks lot this LCP home sits on (move-outs there flag a flip). */
+  toc_space_id?: string | null;
   /** First month this location owes a sheet ('YYYY-MM-01'). Added by
    *  migration 0243; until it runs, SHEETS_START_DEFAULT is used. */
   sheets_start?: string | null;
@@ -471,4 +473,22 @@ export interface InvFlipNewItem {
   inv_item_id: string | null;
   created_at: string;
   sub_location?: InvSubLocation;
+}
+
+// ── House flip flags (migration 0245) ─────────────────────────────────────
+
+/** "This home needs a flip" — raised by a move-out (LCP or Twin Oaks) or by
+ *  hand. Creates a task for the House flip lead; closes when the flip is done. */
+export interface InvFlipFlag {
+  id: string;
+  location_id: string;
+  source: 'lcp_move_out' | 'toc_move_out' | 'manual';
+  reason: string;
+  move_out_date: string | null;
+  created_at: string;
+  closed_at: string | null;
+}
+
+export interface InvSettings {
+  house_flip_lead_id: string | null;
 }

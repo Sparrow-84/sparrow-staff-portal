@@ -5,7 +5,7 @@ import type {
   InvItemCondition, InvCostBasis, InvCostSource, InvExitMethod,
   InvBentonSchedule, InvConsumablesSnapshot, InvBatchTally,
   InvFlipStatus, InvFlipMode, InvHouseFlip, InvFlipItemCheck,
-  InvFlipLeaveBehind, InvFlipNewItem,
+  InvFlipLeaveBehind, InvFlipNewItem, InvFlipFlag, InvSettings,
 } from './inventory-types';
 
 // ── Column sets ───────────────────────────────────────────────────────────
@@ -1030,4 +1030,60 @@ export async function deleteFlipNewItem(id: string): Promise<void> {
 export async function submitHouseFlip(flipId: string): Promise<void> {
   const { error } = await supabase.rpc('inv_submit_house_flip', { p_flip_id: flipId });
   if (error) throw flipError(error.message);
+}
+
+// ── House flip flags + lead (migration 0245) ──────────────────────────────
+// Reads return empty/null if 0245 hasn't run yet, so House Flips still loads.
+
+export async function fetchOpenFlipFlags(): Promise<InvFlipFlag[]> {
+  const { data, error } = await supabase
+    .from('inv_flip_flags')
+    .select('*')
+    .is('closed_at', null)
+    .order('created_at');
+  if (error) return [];
+  return (data ?? []) as InvFlipFlag[];
+}
+
+/** null = 0245 not run yet. */
+export async function fetchInvSettings(): Promise<InvSettings | null> {
+  const { data, error } = await supabase
+    .from('inv_settings')
+    .select('house_flip_lead_id')
+    .maybeSingle();
+  if (error) return null;
+  return (data as InvSettings | null) ?? { house_flip_lead_id: null };
+}
+
+export async function setHouseFlipLead(profileId: string | null): Promise<void> {
+  const { error } = await supabase.rpc('inv_set_house_flip_lead', { p_profile_id: profileId });
+  if (error) throw new Error(error.message);
+}
+
+export async function flagFlipNeeded(locationId: string, reason: string, neededBy: string | null): Promise<void> {
+  const { error } = await supabase.rpc('inv_flag_flip_needed', {
+    p_location_id: locationId,
+    p_reason: reason,
+    p_needed_by: neededBy,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function removeFlipFlag(flagId: string): Promise<void> {
+  const { error } = await supabase.rpc('inv_remove_flip_flag', { p_flag_id: flagId });
+  if (error) throw new Error(error.message);
+}
+
+export async function listTocSpaces(): Promise<{ id: string; label: string }[]> {
+  const { data, error } = await supabase.rpc('inv_list_toc_spaces');
+  if (error) return [];
+  return (data ?? []) as { id: string; label: string }[];
+}
+
+export async function setLocationTocSpace(locationId: string, spaceId: string | null): Promise<void> {
+  const { error } = await supabase.rpc('inv_set_location_toc_space', {
+    p_location_id: locationId,
+    p_space_id: spaceId,
+  });
+  if (error) throw new Error(error.message);
 }
