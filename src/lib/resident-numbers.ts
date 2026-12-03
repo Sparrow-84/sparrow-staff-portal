@@ -24,6 +24,10 @@ export interface ResidentNumber {
   on_services_list: boolean;
   sort_order: number;
   created_at: string;
+  /** Ticked in the current round of checking the whole list (migration 0248). Undefined before
+   *  0248 runs (the tick boxes are hidden then); null when not ticked. */
+  checked_on?: string | null;
+  checked_by?: string | null;
 }
 
 export type NumberInput = Pick<ResidentNumber, 'group_key' | 'name' | 'phone' | 'note' | 'on_services_list'>;
@@ -46,6 +50,14 @@ export async function createNumber(input: NumberInput): Promise<void> {
 
 export async function updateNumber(id: string, patch: Partial<NumberInput>): Promise<void> {
   const { error } = await supabase.from('resident_numbers').update(patch).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function setNumberTicked(id: string, ticked: boolean, userId: string): Promise<void> {
+  const { error } = await supabase
+    .from('resident_numbers')
+    .update(ticked ? { checked_on: todayISO(), checked_by: userId || null } : { checked_on: null, checked_by: null })
+    .eq('id', id);
   if (error) throw new Error(error.message);
 }
 

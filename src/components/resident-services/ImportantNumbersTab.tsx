@@ -7,6 +7,7 @@ import {
   longDate,
   markNumbersChecked,
   numbersCheckTone,
+  setNumberTicked,
   todayISO,
   twoYearsFrom,
   updateNumber,
@@ -38,6 +39,25 @@ export function ImportantNumbersTab({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const endPrint = useCallback(() => setPrinting(false), []);
+  // Tick boxes (migration 0248): a full check can be spread over several days. Ticks show
+  // instantly here and save in the background; hidden until 0248 adds the column.
+  const [tickOverride, setTickOverride] = useState<Map<string, boolean>>(new Map());
+  const [tickError, setTickError] = useState<string | null>(null);
+  const ticksReady = numbers.some((n) => n.checked_on !== undefined);
+  const isTicked = (n: ResidentNumber) => tickOverride.get(n.id) ?? !!n.checked_on;
+  const tickedCount = ticksReady ? numbers.filter(isTicked).length : 0;
+
+  const toggleTick = async (n: ResidentNumber) => {
+    const next = !isTicked(n);
+    setTickError(null);
+    setTickOverride((m) => new Map(m).set(n.id, next));
+    try {
+      await setNumberTicked(n.id, next, currentUserId);
+    } catch (e) {
+      setTickOverride((m) => { const c = new Map(m); c.delete(n.id); return c; });
+      setTickError(e instanceof Error ? e.message : 'Could not save that tick.');
+    }
+  };
 
   if (missing) {
     return (
@@ -49,7 +69,16 @@ export function ImportantNumbersTab({
 
   return (
     <div className="mt-6 space-y-5">
-      {check && <CheckBar check={check} currentUserId={currentUserId} nameFor={nameFor} onChanged={onChanged} />}
+      {check && (
+        <CheckBar
+          check={check}
+          currentUserId={currentUserId}
+          nameFor={nameFor}
+          ticks={ticksReady ? { done: tickedCount, total: numbers.length } : null}
+          onChanged={() => { setTickOverride(new Map()); onChanged(); }}
+        />
+      )}
+      {tickError && <p className="text-xs text-priority-p1">{tickError}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <p className="mr-auto max-w-xl text-sm text-sparrow-gray dark:text-sparrow-dark-gray">
           Numbers anyone can call. There's nothing to qualify for, and the list is the same for every resident. Not linked to the Partnerships Directory.
@@ -83,12 +112,30 @@ export function ImportantNumbersTab({
                   <NumberForm
                     initial={n}
                     onCancel={() => setEditingId(null)}
-                    onSave={async (input) => { await updateNumber(n.id, input); setEditingId(null); onChanged(); }}
+                    onSave={async (input) => {
+                      await updateNumber(n.id, input);
+                      // Editing a number ticks it (0248); drop any on-screen tick so the saved one shows.
+                      setTickOverride((m) => { const c = new Map(m); c.delete(n.id); return c; });
+                      setEditingId(null);
+                      onChanged();
+                    }}
                     onRemove={async () => { await deleteNumber(n.id); setEditingId(null); onChanged(); }}
                   />
                 </div>
               ) : (
-                <div key={n.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 border-t border-sparrow-rule dark:border-sparrow-dark-border px-4 py-2.5 text-sm first:border-t-0">
+                <div key={n.id} className={`grid ${ticksReady ? 'grid-cols-[auto_minmax(0,1fr)_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto]'} items-center gap-x-4 border-t border-sparrow-rule dark:border-sparrow-dark-border px-4 py-2.5 text-sm first:border-t-0`}>
+                  {ticksReady && (
+                    <input
+                      type="checkbox"
+                      checked={isTicked(n)}
+                      onChange={() => void toggleTick(n)}
+                      aria-label={`Checked ${n.name}`}
+                      title={n.checked_on && isTicked(n)
+                        ? `Checked ${longDate(n.checked_on)}${nameFor(n.checked_by ?? null) ? ` by ${nameFor(n.checked_by ?? null)}` : ''}`
+                        : 'Tick once you\'ve checked this number'}
+                      className="h-4 w-4 accent-sparrow-green"
+                    />
+                  )}
                   <div className="min-w-0">
                     <span className="font-medium">{n.name}</span>
                     {n.on_services_list && (
@@ -131,14 +178,18 @@ function CheckBar({
   check,
   currentUserId,
   nameFor,
+  ticks,
   onChanged,
 }: {
   check: NumbersCheck;
   currentUserId: string;
   nameFor: (id: string | null) => string | null;
+  /** Tick-box progress (migration 0248); null before it runs. */
+  ticks: { done: number; total: number } | null;
   onChanged: () => void;
 }) {
   const tone = numbersCheckTone(check);
+  const unticked = ticks ? ticks.total - ticks.done : 0;
   // "✓ All checked" asks for the next check date. It's the only way to set that date (any time,
   // early is fine), and it can't be more than 2 years out -- so the check can't just be pushed
   // back again and again (decided 2026-11-13; the database enforces it too).
@@ -175,7 +226,9 @@ function CheckBar({
   const next = check.next_check_on ? longDate(check.next_check_on) : null;
 
   let message: string;
-  if (tone === 'never') message = "The full list hasn't been checked yet. Once you've called or looked up every number, click ✓ All checked.";
+  if (tone === 'never') message = ticks
+    ? "The full list hasn't been checked yet. Tick each number as you check it; your ticks are saved, so you can finish another day. Then click ✓ All checked."
+    : "The full list hasn't been checked yet. Once you've called or looked up every number, click ✓ All checked.";
   else if (tone === 'due') message = `Time to check every number. Due ${next}. Call or look up each one, fix any that changed, then click ✓ All checked.`;
   else if (tone === 'overdue') message = `Overdue: every number should have been checked by ${next}. Call or look up each one, fix any that changed, then click ✓ All checked.`;
   else message = `${last} · Next check ${next}`;
@@ -188,6 +241,9 @@ function CheckBar({
           <span>
             {message}
             {tone !== 'fresh' && last && <span className="block text-xs opacity-80">{last}</span>}
+            {ticks && ticks.done > 0 && (
+              <span className="block text-xs font-medium">{ticks.done} of {ticks.total} checked so far</span>
+            )}
           </span>
         </span>
         {!asking && (
@@ -205,8 +261,13 @@ function CheckBar({
             <span className="field-label">When should the next check be? (2 years at most)</span>
             <input type="date" value={date} min={todayISO()} max={maxDate} onChange={(e) => setDate(e.target.value)} className="field-input" />
           </label>
+          {unticked > 0 && (
+            <p className="w-full text-xs font-medium">
+              {unticked} number{unticked === 1 ? " isn't" : "s aren't"} ticked yet. Saving marks the whole list checked anyway and clears the ticks.
+            </p>
+          )}
           <button type="button" onClick={() => setAsking(false)} className="btn-secondary px-3 py-1.5 text-sm">Cancel</button>
-          <button type="submit" disabled={busy} className="btn-primary">{busy ? 'Saving…' : 'Save'}</button>
+          <button type="submit" disabled={busy} className="btn-primary">{busy ? 'Saving…' : unticked > 0 ? 'Mark all checked anyway' : 'Save'}</button>
           {error && <p className="w-full text-xs text-priority-p1">{error}</p>}
         </form>
       )}
