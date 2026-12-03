@@ -40,14 +40,14 @@ function fmtDate(iso: string | null): string {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function StatusChip({ doc, packet }: { doc: IntakeDocument | null; packet: IntakePacket }) {
+function StatusChip({ doc }: { doc: IntakeDocument | null }) {
   const base = 'inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold';
   if (!doc || !LIVE_STATUSES.includes(doc.status)) {
     return <span className={`${base} bg-sparrow-mist text-sparrow-gray dark:bg-sparrow-dark-surface2 dark:text-sparrow-dark-gray`}>Not sent</span>;
   }
   if (doc.status === 'sending') return <span className={`${base} bg-sparrow-mist text-sparrow-gray dark:bg-sparrow-dark-surface2 dark:text-sparrow-dark-gray`}>Sending…</span>;
   if (doc.status === 'waiting_participant') return <span className={`${base} bg-sparrow-cream text-sparrow-ink dark:bg-sparrow-gold/15 dark:text-sparrow-dark-ink`}>Waiting on participant</span>;
-  if (doc.status === 'waiting_countersigner') return <span className={`${base} bg-priority-p3/10 text-priority-p3`}>Waiting on {packet.countersigner_label ?? 'countersigner'}</span>;
+  if (doc.status === 'waiting_countersigner') return <span className={`${base} bg-priority-p3/10 text-priority-p3`}>Waiting on LCP staff to sign</span>;
   return (
     <span className={`${base} bg-sparrow-sage text-sparrow-green dark:bg-sparrow-green/15 dark:text-sparrow-dark-green`}>
       Signed ✓ {fmtDate(doc.completed_at)}{doc.status === 'signed_backup' ? ' (backup link)' : ''}
@@ -94,7 +94,9 @@ export function IntakeFormsSection({ family, participantName }: { family: Family
   const unsent = rows.filter((r) => !r.doc || !LIVE_STATUSES.includes(r.doc.status) || r.doc.test_mode);
   const allDone = rows.every((r) => r.doc && DONE_STATUSES.includes(r.doc.status) && !r.doc.test_mode);
   const anyTest = rows.some((r) => r.doc?.test_mode);
-  const countersigners = Array.from(new Set(packets.map((p) => p.countersigner_label).filter(Boolean))) as string[];
+  // Who signs for Sparrow isn't named on screen (it varies, and names go
+  // stale) -- staff just see "LCP staff".
+  const staffSigns = packets.some((p) => p.countersigner_label);
   const email = family.login_email?.trim() ?? '';
 
   async function doSend() {
@@ -164,7 +166,7 @@ export function IntakeFormsSection({ family, participantName }: { family: Family
             {unsent.length === packets.length
               ? `The intake packets go to ${participantName}'s email and the Home screen of her portal.`
               : `${unsent.map((r) => r.packet.label).join(' and ')} still needs to be sent.`}
-            {countersigners.length > 0 && ` The ${countersigners.join(' and ')} countersigns after she does.`}
+            {staffSigns && ' LCP staff sign after she does.'}
           </p>
           <button className="btn-primary" onClick={() => { setConfirming(true); setSendError(null); }} disabled={sending}>
             Send intake forms…
@@ -178,7 +180,7 @@ export function IntakeFormsSection({ family, participantName }: { family: Family
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
             <dt className="text-sparrow-gray dark:text-sparrow-dark-gray">Name</dt><dd className="font-semibold">{participantName}</dd>
             <dt className="text-sparrow-gray dark:text-sparrow-dark-gray">Email</dt><dd className="break-all font-semibold">{email || '— none on file —'}</dd>
-            {countersigners.length > 0 && (<><dt className="text-sparrow-gray dark:text-sparrow-dark-gray">Countersigner</dt><dd className="font-semibold">{countersigners.join(', ')}</dd></>)}
+            {staffSigns && (<><dt className="text-sparrow-gray dark:text-sparrow-dark-gray">Then</dt><dd className="font-semibold">LCP staff sign</dd></>)}
           </dl>
           <ul className="list-disc pl-5 text-sm">{unsent.map((r) => <li key={r.packet.key}>{r.packet.label}</li>)}</ul>
           <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
@@ -213,7 +215,7 @@ export function IntakeFormsSection({ family, participantName }: { family: Family
               {packet.description && <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{packet.description}</p>}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <StatusChip doc={doc} packet={packet} />
+              <StatusChip doc={doc} />
               {doc?.status === 'waiting_participant' && (
                 <button className="btn-secondary !px-3 !py-1 text-xs" onClick={() => void signInPerson(doc)} disabled={busyKey === doc.id}>
                   {busyKey === doc.id ? 'Opening…' : 'Sign in person'}
@@ -228,8 +230,7 @@ export function IntakeFormsSection({ family, participantName }: { family: Family
           )}
           {doc?.status === 'waiting_countersigner' && (
             <p className="rounded-lg bg-priority-p3/10 px-3 py-2 text-xs">
-              {participantName.split(' ')[0]} is done. Check the {packet.countersigner_label} inbox
-              {packet.countersigner_email ? ` (${packet.countersigner_email})` : ''} for the email from "Sparrow Systems via SignWell" to countersign.
+              {participantName.split(' ')[0]} is done. Waiting on LCP staff to sign. Look for the email from "Sparrow Systems via SignWell."
             </p>
           )}
           {doc && (doc.status === 'failed' || doc.status === 'declined' || doc.status === 'canceled') && doc.last_error && (

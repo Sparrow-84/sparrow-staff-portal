@@ -82,9 +82,14 @@ export function LcpHome({
   // here -- this component used to fetch them itself, which meant they'd go
   // stale the moment a change was made through the drawer (which doesn't
   // unmount this component, unlike a real tab switch to Curriculum Admin).
+  // Home is for families currently in the program. Leftover follow-ups,
+  // homework and goals on graduated/exited families aren't actionable and
+  // showed up as a nameless "Family" row (their name isn't on the active
+  // roster), so they're left off. The records themselves are untouched.
+  const activeFamilyIds = useMemo(() => new Set(families.map((f) => f.id)), [families]);
   const complianceFollowUps = useMemo(
-    () => complianceFollowUpNotes.filter((n) => n.follow_up_needed),
-    [complianceFollowUpNotes],
+    () => complianceFollowUpNotes.filter((n) => n.follow_up_needed && activeFamilyIds.has(n.family_id)),
+    [complianceFollowUpNotes, activeFamilyIds],
   );
   const [curriculumNotes, setCurriculumNotes] = useState<{ id: number; session_number: number; title: string; curriculum_notes: string }[]>([]);
   const [preppedSessionIds, setPreppedSessionIds] = useState<Set<number>>(new Set());
@@ -139,8 +144,12 @@ export function LcpHome({
   // Due today or overdue, not just "has a due date at all" -- a goal pushed
   // out to a future date (e.g. after a staff/participant conversation) is
   // meant to come OFF this list, not sit on it with its new date attached.
-  const openHomework = homework.filter((h) => h.status !== 'complete' && h.due_date && h.due_date <= today);
-  const openGoals = goals.filter((g) => g.status !== 'met' && g.due_date && g.due_date <= today);
+  const openHomework = homework.filter(
+    (h) => activeFamilyIds.has(h.family_id) && h.status !== 'complete' && h.due_date && h.due_date <= today,
+  );
+  const openGoals = goals.filter(
+    (g) => activeFamilyIds.has(g.family_id) && g.status !== 'met' && g.due_date && g.due_date <= today,
+  );
 
   // Housing savings: fully automatic now (migration 0150) -- nothing to answer.
   // This is just a quiet FYI when a family's cached total has moved past what
@@ -269,14 +278,14 @@ export function LcpHome({
       )}
 
       {intakeCountersign.length > 0 && (
-        <SignalCard title="✍️ Intake forms waiting on a countersignature" count={intakeCountersign.length} tone="wait">
+        <SignalCard title="✍️ Intake forms waiting on LCP staff to sign" count={intakeCountersign.length} tone="wait">
           {intakeCountersign.map((d) => {
             const p = packetFor(d.packet_key);
             return (
               <SignalRow
                 key={d.id}
                 who={`${familyName(d.family_id)} — ${p?.label ?? 'Intake form'}`}
-                detail={`Check the ${p?.countersigner_label ?? 'countersigner'} inbox for the email from Sparrow Systems via SignWell`}
+                detail="Look for the email from Sparrow Systems via SignWell"
                 cta="Open →"
                 onClick={() => onOpenFamily(d.family_id, 'consent')}
               />
