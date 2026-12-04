@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Profile } from '@/lib/types';
 import { DeptCalendar } from '@/components/calendar/DeptCalendar';
 import {
@@ -26,11 +26,61 @@ function familyFor(commType: CommType): string {
   return commType.startsWith('tsm') ? 'tsm' : commType;
 }
 
-// Tall enough for the title plus a two-line milestone label.
-const BAR_HEIGHT = 56;
-const BAR_GAP = 6;
+// Bars are only as tall as their content: padding + (title line) + (milestone label lines).
+// Each lane takes the height of its tallest bar that week.
+const BAR_GAP = 4;
+const PAD_Y = 5;
+const PAD_X = 8;
+const TITLE_LINE = 15;
+const TITLE_GAP = 3;
+const LABEL_LINE = 12; // 10px font × 1.2 line-height
+const LABEL_FONT_PX = 10;
+const MIN_BAR = 14;
+// Vertical scrollbar in DeptCalendar's grid eats into the width the columns get.
+const SCROLLBAR_ALLOWANCE = 17;
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+const widthCache = new Map<string, number>();
+/** Rendered pixel width of a milestone label (600-weight, 10px, page font). */
+function labelWidth(text: string): number {
+  const cached = widthCache.get(text);
+  if (cached !== undefined) return cached;
+  if (!measureCtx) {
+    measureCtx = document.createElement('canvas').getContext('2d');
+    if (!measureCtx) return text.length * 6;
+  }
+  measureCtx.font = `600 ${LABEL_FONT_PX}px ${getComputedStyle(document.body).fontFamily}`;
+  const w = measureCtx.measureText(text).width;
+  widthCache.set(text, w);
+  return w;
+}
 
 type MilestoneMark = WeekSegment['milestoneMarks'][number];
+
+function markText(m: MilestoneMark): string {
+  return `${m.completed_at ? '✓ ' : ''}${m.label}`;
+}
+
+/** Height a bar segment needs, given the pixel width of one day column. */
+function segmentHeight(seg: Pick<WeekSegment, 'title' | 'span' | 'milestoneMarks'>, colW: number): number {
+  const innerW = seg.span * colW - 4 - PAD_X * 2;
+  let body = 0;
+  for (const g of markGroups(seg.milestoneMarks)) {
+    let h: number;
+    if (g.marks.length > 1) {
+      // Stacked marks are clamped to one line each.
+      h = g.marks.length * LABEL_LINE + (g.marks.length - 1);
+    } else {
+      // A lone mark wraps to (at most) two lines when it doesn't fit its slot.
+      const textW = (innerW * g.widthPct) / 100 - 4 - 2 - 3; // calc(-4px), border, padding
+      h = labelWidth(markText(g.marks[0])) > textW - 1 ? LABEL_LINE * 2 : LABEL_LINE;
+    }
+    body = Math.max(body, h);
+  }
+  const title = seg.title ? TITLE_LINE : 0;
+  const gap = seg.title && body ? TITLE_GAP : 0;
+  return Math.max(MIN_BAR, PAD_Y * 2 + title + gap + body);
+}
 
 /** Milestones in one bar segment, grouped by day, each with the width up to the next day's
  *  milestone (or the end of the bar). */
@@ -76,6 +126,8 @@ interface WeekSegment {
   startCol: number;
   span: number;
   lane: number;
+  top: number;
+  height: number;
   milestoneMarks: { id: string; commId: string; label: string; due_date: string; owner_id: string | null; completed_at: string | null; leftPct: number }[];
 }
 
@@ -93,6 +145,17 @@ export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
   const [milestonesByComm, setMilestonesByComm] = useState<Record<string, PartnershipCommsMilestone[]>>({});
   const [openMilestoneId, setOpenMilestoneId] = useState<string | null>(null);
   const [openCommId, setOpenCommId] = useState<string | null>(null);
+  // Day-column width drives whether a milestone label wraps, which drives bar height.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [wrapWidth, setWrapWidth] = useState(1000);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setWrapWidth(entry.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const colW = Math.max(40, (wrapWidth - SCROLLBAR_ALLOWANCE) / 7);
 
   const ownerProfiles = profiles.filter(
     (p) => (p.department === 'partnerships' || p.partnerships_access) && p.department !== 'exec',
@@ -132,7 +195,7 @@ export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
     const weekStart = weekDates[0];
     const weekEnd = weekDates[6];
 
-    type Raw = Omit<WeekSegment, 'lane'>;
+    type Raw = Omit<WeekSegment, 'lane' | 'top' | 'height'>;
     const raw: Raw[] = [];
     for (const w of windows) {
       if (w.end < weekStart || w.start > weekEnd) continue;
@@ -144,6 +207,9 @@ export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
       const family = familyFor(w.comm.comm_type);
       const colors = COLOR_BY_FAMILY[family] ?? COLOR_BY_FAMILY.tsm;
       const isStart = w.start >= weekStart;
+      // The top row of the month grid also gets the title, so a bar carried in from last
+      // month (e.g. Giving Tuesday's window ending Dec 1) isn't a blank block.
+      const isFirstRowOfMonth = weekDates.includes(localISO(new Date(visibleYear, visibleMonth, 1)));
 
       const milestoneMarks = w.milestones
         .filter((m) => m.due_date >= weekStart && m.due_date <= weekEnd)
@@ -156,7 +222,7 @@ export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
 
       raw.push({
         key: w.comm.id,
-        title: isStart ? w.comm.title : '',
+        title: isStart ? w.comm.title : isFirstRowOfMonth ? `${w.comm.title} (cont.)` : '',
         bg: colors.bg,
         text: colors.text,
         startCol,
@@ -167,15 +233,22 @@ export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
 
     raw.sort((a, b) => b.span - a.span || a.startCol - b.startCol);
     const laneEnds: number[] = [];
-    const segments: WeekSegment[] = raw.map((seg) => {
+    const placed = raw.map((seg) => {
       let lane = laneEnds.findIndex((end) => end < seg.startCol);
       if (lane === -1) lane = laneEnds.length;
       laneEnds[lane] = seg.startCol + seg.span - 1;
-      return { ...seg, lane };
+      return { ...seg, lane, height: segmentHeight(seg, colW) };
     });
 
-    const numLanes = segments.length > 0 ? Math.max(...segments.map((s) => s.lane)) + 1 : 0;
-    return { segments, height: numLanes > 0 ? numLanes * (BAR_HEIGHT + BAR_GAP) : 0 };
+    // Each lane is as tall as its tallest bar; lanes stack top to bottom.
+    const laneHeights: number[] = laneEnds.map(() => 0);
+    for (const s of placed) laneHeights[s.lane] = Math.max(laneHeights[s.lane], s.height);
+    const laneTops: number[] = [];
+    let y = 0;
+    for (const h of laneHeights) { laneTops.push(y); y += h + BAR_GAP; }
+
+    const segments: WeekSegment[] = placed.map((s) => ({ ...s, top: laneTops[s.lane], height: laneHeights[s.lane] }));
+    return { segments, height: y };
   }
 
   function weekOverlayHeight(week: Date[]): number {
@@ -194,23 +267,25 @@ export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
             key={`${seg.key}-${i}`}
             style={{
               position: 'absolute',
-              top: seg.lane * (BAR_HEIGHT + BAR_GAP),
+              top: seg.top,
               left: `calc(${(seg.startCol / 7) * 100}% + 2px)`,
               width: `calc(${(seg.span / 7) * 100}% - 4px)`,
-              height: BAR_HEIGHT,
+              height: seg.height,
               background: seg.bg,
               borderRadius: 8,
-              padding: '5px 8px',
+              padding: `${PAD_Y}px ${PAD_X}px`,
               boxSizing: 'border-box',
               display: 'flex',
               flexDirection: 'column',
-              gap: 4,
+              gap: TITLE_GAP,
               overflow: 'visible',
             }}
           >
-            <span style={{ color: seg.text, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {seg.title}
-            </span>
+            {seg.title && (
+              <span style={{ color: seg.text, fontSize: 12, lineHeight: `${TITLE_LINE}px`, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {seg.title}
+              </span>
+            )}
             <div style={{ position: 'relative', flex: 1 }}>
               {markGroups(seg.milestoneMarks).map((g) => (
                 // Each day's labels get the room up to the next milestone (or the bar's end) and
@@ -245,14 +320,14 @@ export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
                         WebkitLineClamp: g.marks.length > 1 ? 1 : 2,
                         overflow: 'hidden',
                         fontSize: 10,
-                        lineHeight: 1.2,
+                        lineHeight: `${LABEL_LINE}px`,
                         fontWeight: 600,
                         color: seg.text,
                         textDecoration: m.completed_at ? 'line-through' : 'none',
                         opacity: m.completed_at ? 0.55 : 1,
                       }}
                     >
-                      {m.completed_at ? '✓ ' : ''}{m.label}
+                      {markText(m)}
                     </button>
                   ))}
                 </div>
@@ -278,7 +353,7 @@ export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
   }
 
   return (
-    <div className="relative h-[calc(100vh-260px)] min-h-[500px]">
+    <div ref={wrapRef} className="relative h-[calc(100vh-260px)] min-h-[500px]">
       <DeptCalendar
         department="partnerships"
         showEvents={showEvents}

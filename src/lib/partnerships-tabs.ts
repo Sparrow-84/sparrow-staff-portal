@@ -343,13 +343,15 @@ export interface PartnershipCommsMilestone {
 // seeded against that month's TSM publish date (see referenceDateForMilestones), not its
 // own later publish date, even though the Spotlight piece itself goes out roughly two
 // weeks after.
+// Labels name no person or role. Who does each step lives in the milestone's owner field.
+// Existing rows were renamed to match in migration 0251.
 const MILESTONE_TEMPLATE: { label: string; offsetDays: number }[] = [
   { label: 'Contributor content due (LCP staff)', offsetDays: -10 },
-  { label: 'Draft 1 → Partnerships Manager', offsetDays: -7 },
-  { label: 'Partnerships Manager notes back', offsetDays: -5 },
-  { label: 'Draft 2 → Partnerships Manager', offsetDays: -3 },
-  { label: 'Partnerships Manager notes back', offsetDays: -1 },
-  { label: 'Final draft → Publish', offsetDays: 0 },
+  { label: 'Draft 1 submitted to manager', offsetDays: -7 },
+  { label: 'Draft 1 feedback provided', offsetDays: -5 },
+  { label: 'Draft 2 submitted to manager', offsetDays: -3 },
+  { label: 'Draft 2 feedback provided', offsetDays: -1 },
+  { label: 'Final draft published', offsetDays: 0 },
 ];
 
 function addDaysISO(iso: string, days: number): string {
