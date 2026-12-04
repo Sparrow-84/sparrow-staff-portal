@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Drawer } from '@/components/lcp/Drawer';
 import {
-  fetchSubmission, approveSubmission, addComment,
+  fetchSubmission, approveSubmission,
   updateAddition, deleteAddition, updateRemoval, deleteRemoval,
 } from '@/lib/inventory';
 import {
@@ -229,8 +229,6 @@ export function SubmissionReviewPanel({
   const [sub, setSub] = useState<InvMonthlySubmission | null>(null);
   const [loading, setLoading] = useState(false);
   const [approving, setApproving] = useState(false);
-  const [comment, setComment] = useState('');
-  const [postingComment, setPostingComment] = useState(false);
   const [err, setErr] = useState('');
 
   const reload = useCallback(async () => {
@@ -266,18 +264,6 @@ export function SubmissionReviewPanel({
     }
   }
 
-  async function handlePostComment() {
-    if (!sub || !comment.trim()) return;
-    setPostingComment(true);
-    try {
-      await addComment(sub.id, comment.trim());
-      setComment('');
-      await reload();
-    } finally {
-      setPostingComment(false);
-    }
-  }
-
   const title = sub
     ? `${sub.location?.name ?? ''} — ${monthName(sub.period_month)} ${sub.period_year}`
     : 'Loading…';
@@ -288,7 +274,6 @@ export function SubmissionReviewPanel({
 
   const additions = sub?.additions ?? [];
   const removals  = sub?.removals  ?? [];
-  const comments  = sub?.comments  ?? [];
 
   return (
     <Drawer
@@ -373,41 +358,6 @@ export function SubmissionReviewPanel({
                 </div>
               )
             )}
-          </section>
-
-          {/* Comments */}
-          <section className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-sparrow-gray dark:text-sparrow-dark-gray">
-              Notes to submitter
-            </h3>
-            {comments.length === 0 && (
-              <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray italic">No notes yet.</p>
-            )}
-            {comments.map((c) => (
-              <div key={c.id} className="rounded-lg bg-sparrow-mist dark:bg-sparrow-dark-surface2 px-3 py-2.5 space-y-0.5">
-                <p className="text-xs font-medium text-sparrow-ink dark:text-sparrow-dark-ink">{c.author?.full_name ?? 'Unknown'}</p>
-                <p className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink">{c.body}</p>
-                <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-                  {new Date(c.created_at).toLocaleDateString()}
-                </p>
-              </div>
-            ))}
-            <div className="flex gap-2 pt-1">
-              <input
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                placeholder="Add a note for the submitter…"
-                className="field-input flex-1 text-sm"
-                onKeyDown={(e) => e.key === 'Enter' && !postingComment && handlePostComment()}
-              />
-              <button
-                onClick={handlePostComment}
-                disabled={!comment.trim() || postingComment}
-                className="btn-primary text-sm disabled:opacity-40 shrink-0"
-              >
-                Send
-              </button>
-            </div>
           </section>
         </div>
       )}
