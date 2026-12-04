@@ -8,7 +8,13 @@
 --   Susanna / Partnerships Manager notes back → Draft 1 / Draft 2 feedback provided
 --   Draft 2 → Susanna / Partnerships Manager  → Draft 2 submitted to manager
 --   Draft → Susanna                           → Draft submitted to manager
---   Final draft → Publish                     → Final draft published
+--   Final draft → Publish                     → Final draft published (TSM)
+--                                               Final draft ready (Spotlight)
+--
+-- Spotlight drafts on TSM's schedule, so its last step lands on TSM's publish
+-- day, about two weeks before the Spotlight itself goes out (4th Thursday).
+-- "Publish" was wrong there. The calendar now ends the Spotlight bar at that
+-- step and marks the real publish day separately.
 --
 -- "Notes back" appeared twice per issue with the same text. The earlier one
 -- (by due date) becomes Draft 1 feedback and the later one Draft 2. An issue
@@ -17,6 +23,13 @@
 --
 -- Only label text changes. Dates, owners and done ticks are untouched.
 -- Safe to re-run: every UPDATE matches old wording only.
+
+UPDATE partnership_comms_milestones m
+SET label = 'Final draft ready'
+FROM partnership_comms c
+WHERE c.id = m.comm_id
+  AND c.comm_type = 'sparrow_spotlight'
+  AND m.label = 'Final draft → Publish';
 
 UPDATE partnership_comms_milestones
 SET label = CASE label

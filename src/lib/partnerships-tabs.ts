@@ -413,7 +413,9 @@ export async function seedMilestonesForComms(comms: PartnershipComm[], defaultOw
     MILESTONE_TEMPLATE.forEach((m, i) => {
       rows.push({
         comm_id: comm.id,
-        label: m.label,
+        // Spotlight's last step falls on TSM's publish day, not its own -- it's ready then
+        // and goes out on the 4th Thursday (its own "Publishes" marker on the calendar).
+        label: comm.comm_type === 'sparrow_spotlight' && m.offsetDays === 0 ? 'Final draft ready' : m.label,
         due_date: addDaysISO(referenceDate, m.offsetDays),
         owner_id: defaultOwnerId,
         sort_order: i,

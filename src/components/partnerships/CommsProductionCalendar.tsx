@@ -100,27 +100,40 @@ function localISO(d: Date): string {
 }
 
 interface ProductionWindow {
+  key: string;
   comm: PartnershipComm;
+  title: string;
   start: string; // ISO
-  end: string; // ISO, inclusive — always the publish date
+  end: string; // ISO, inclusive
   milestones: PartnershipCommsMilestone[];
 }
 
-/** Earliest milestone due date through the publish date; a comm with no milestone
- *  checklist (Giving Tuesday, Christmas Cards) just gets a short 3-day window. */
-function windowFor(comm: PartnershipComm, milestones: PartnershipCommsMilestone[]): ProductionWindow {
+/** A comm with a checklist: a bar from its first step to its last step. If it publishes
+ *  after its last step (Spotlight drafts on TSM's schedule, then waits for the 4th
+ *  Thursday), the publish day gets its own one-day "Publishes" marker instead of the bar
+ *  running through the idle days.
+ *  A comm with no checklist (Giving Tuesday, Christmas Cards): a short 3-day window
+ *  ending on its publish date. */
+function windowsFor(comm: PartnershipComm, milestones: PartnershipCommsMilestone[]): ProductionWindow[] {
   if (milestones.length > 0) {
     const start = milestones.reduce((min, m) => (m.due_date < min ? m.due_date : min), milestones[0].due_date);
-    return { comm, start, end: comm.publish_date, milestones };
+    const last = milestones.reduce((max, m) => (m.due_date > max ? m.due_date : max), milestones[0].due_date);
+    const bar = { key: comm.id, comm, title: comm.title, start, end: last, milestones };
+    if (comm.publish_date <= last) return [bar];
+    return [
+      bar,
+      { key: `${comm.id}:publish`, comm, title: 'Publishes', start: comm.publish_date, end: comm.publish_date, milestones: [] },
+    ];
   }
   const d = new Date(comm.publish_date + 'T00:00:00');
   d.setDate(d.getDate() - 3);
-  return { comm, start: localISO(d), end: comm.publish_date, milestones: [] };
+  return [{ key: comm.id, comm, title: comm.title, start: localISO(d), end: comm.publish_date, milestones: [] }];
 }
 
 interface WeekSegment {
   key: string;
   title: string;
+  tooltip: string;
   bg: string;
   text: string;
   startCol: number;
@@ -186,7 +199,7 @@ export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
   }, [visibleYear, visibleMonth, bethanyId]);
 
   const windows = useMemo(
-    () => comms.map((c) => windowFor(c, milestonesByComm[c.id] ?? [])),
+    () => comms.flatMap((c) => windowsFor(c, milestonesByComm[c.id] ?? [])),
     [comms, milestonesByComm],
   );
 
@@ -221,8 +234,9 @@ export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
         });
 
       raw.push({
-        key: w.comm.id,
-        title: isStart ? w.comm.title : isFirstRowOfMonth ? `${w.comm.title} (cont.)` : '',
+        key: w.key,
+        title: isStart ? w.title : isFirstRowOfMonth ? `${w.title} (cont.)` : '',
+        tooltip: w.key.endsWith(':publish') ? `${w.comm.title} publishes` : w.comm.title,
         bg: colors.bg,
         text: colors.text,
         startCol,
@@ -265,6 +279,7 @@ export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
         {segments.map((seg, i) => (
           <div
             key={`${seg.key}-${i}`}
+            title={seg.tooltip}
             style={{
               position: 'absolute',
               top: seg.top,
