@@ -43,9 +43,20 @@ export const TOWNS = ['Corvallis', 'Philomath'] as const;
 /** The "Where" filter buttons, in order. */
 export const WHERE_OPTIONS = ['Corvallis', 'Philomath', 'Benton County', 'Linn County', 'Lincoln County', 'Farther away', 'Remote'] as const;
 
+/** Just the town, lowercased, from the "City, state and zip code" box (renamed 2026-12-08):
+ *  "Corvallis, OR 97330", "Corvallis OR" and "Corvallis" all give "corvallis". */
+export function cityName(city: string | null | undefined): string {
+  return (city ?? '')
+    .split(',')[0]
+    .replace(/\s+\d{5}(-\d{4})?\s*$/, '')
+    .replace(/\s+(OR|Oregon)\.?\s*$/i, '')
+    .trim()
+    .toLowerCase();
+}
+
 /** The county (or "Farther away") a city is in. Null when there's no city. */
 export function cityArea(city: string | null | undefined): string | null {
-  const c = (city ?? '').trim().toLowerCase();
+  const c = cityName(city);
   if (!c) return null;
   return CITY_COUNTY[c] ?? 'Farther away';
 }
@@ -131,9 +142,21 @@ export async function setProgramLocation(serviceId: string, loc: ProgramLocation
   }
 }
 
-/** Split "123 Main St, Corvallis, OR 97333" for the Add form (Partnerships' old one-line field). */
+/** Split "123 Main St, Corvallis, OR 97333" for the Add form (Partnerships' old one-line field)
+ *  into street "123 Main St" and city "Corvallis, OR 97333" -- the City box holds the city,
+ *  state and zip code together (2026-12-08). */
 export function splitAddress(text: string): { street: string; city: string } {
-  let t = text.replace(/\s*\n\s*/g, ', ').trim();
+  const full = text.replace(/\s*\n\s*/g, ', ').trim().replace(/^[\s,]+|[\s,]+$/g, '');
+  const { street, city } = splitStreetCity(full);
+  if (!city) return { street, city: '' };
+  // Keep whatever followed the street (the state and zip too), when it's easy to find.
+  if (!street) return { street, city: full };
+  return full.startsWith(street) ? { street, city: full.slice(street.length).replace(/^[\s,]+/, '') || city } : { street, city };
+}
+
+/** The street and the bare town ("Corvallis"), with any state and zip left off. */
+function splitStreetCity(text: string): { street: string; city: string } {
+  let t = text;
   t = t.replace(/,?\s*\b(OR|Oregon)\b\.?\s*(\d{5}(-\d{4})?)?\s*$/i, '').replace(/,?\s*\d{5}(-\d{4})?\s*$/, '');
   t = t.replace(/^[\s,]+|[\s,]+$/g, '');
   if (!t) return { street: '', city: '' };

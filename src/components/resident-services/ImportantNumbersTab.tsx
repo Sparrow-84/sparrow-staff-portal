@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   NUMBER_GROUPS,
   createNumber,
@@ -8,6 +8,7 @@ import {
   markNumbersChecked,
   numbersCheckTone,
   setNumberTicked,
+  tddReady,
   todayISO,
   twoYearsFrom,
   updateNumber,
@@ -39,6 +40,9 @@ export function ImportantNumbersTab({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const endPrint = useCallback(() => setPrinting(false), []);
+  // The TDD box (migration 0252) only shows once the database has the column.
+  const [tddOk, setTddOk] = useState(false);
+  useEffect(() => { void tddReady().then(setTddOk); }, []);
   // Tick boxes (migration 0248): a full check can be spread over several days. Ticks show
   // instantly here and save in the background; hidden until 0248 adds the column.
   const [tickOverride, setTickOverride] = useState<Map<string, boolean>>(new Map());
@@ -93,6 +97,7 @@ export function ImportantNumbersTab({
 
       {adding && (
         <NumberForm
+          tddOk={tddOk}
           onCancel={() => setAdding(false)}
           onSave={async (input) => { await createNumber(input); setAdding(false); onChanged(); }}
         />
@@ -110,6 +115,7 @@ export function ImportantNumbersTab({
               editingId === n.id ? (
                 <div key={n.id} className="border-t border-sparrow-rule dark:border-sparrow-dark-border p-3 first:border-t-0">
                   <NumberForm
+                    tddOk={tddOk}
                     initial={n}
                     onCancel={() => setEditingId(null)}
                     onSave={async (input) => {
@@ -145,7 +151,10 @@ export function ImportantNumbersTab({
                     )}
                     {n.note && <span className="block text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{n.note}</span>}
                   </div>
-                  <span className="select-text whitespace-nowrap font-semibold tabular-nums">{n.phone}</span>
+                  <span className="select-text whitespace-nowrap text-right tabular-nums">
+                    <span className="block font-semibold">{n.phone}</span>
+                    {n.tdd_phone && <span className="block text-xs text-sparrow-gray dark:text-sparrow-dark-gray">TDD {n.tdd_phone}</span>}
+                  </span>
                   <button
                     onClick={() => { setEditingId(n.id); setAdding(false); }}
                     className="text-xs font-medium text-sparrow-gray dark:text-sparrow-dark-gray hover:text-sparrow-green hover:underline"
@@ -276,11 +285,14 @@ function CheckBar({
 }
 
 function NumberForm({
+  tddOk,
   initial,
   onSave,
   onCancel,
   onRemove,
 }: {
+  /** Migration 0252 has run: show the TDD box and save it. */
+  tddOk: boolean;
   initial?: ResidentNumber;
   onSave: (input: NumberInput) => Promise<void>;
   onCancel: () => void;
@@ -288,6 +300,7 @@ function NumberForm({
 }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [phone, setPhone] = useState(initial?.phone ?? '');
+  const [tdd, setTdd] = useState(initial?.tdd_phone ?? '');
   // No default group: whoever adds it picks one.
   const [group, setGroup] = useState<NumberGroup | ''>(initial?.group_key ?? '');
   const [note, setNote] = useState(initial?.note ?? '');
@@ -306,7 +319,11 @@ function NumberForm({
     if (missingName || missingPhone || missingGroup) return;
     setBusy(true); setError(null);
     try {
-      await onSave({ name: name.trim(), phone: phone.trim(), group_key: group as NumberGroup, note: note.trim() || null, on_services_list: pin });
+      await onSave({
+        name: name.trim(), phone: phone.trim(), group_key: group as NumberGroup, note: note.trim() || null, on_services_list: pin,
+        // Only sent once 0252 adds the column, so saving works before then.
+        ...(tddOk ? { tdd_phone: tdd.trim() || null } : {}),
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save.');
       setBusy(false);
@@ -331,10 +348,21 @@ function NumberForm({
           <span className="field-label field-label-required">Name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} className={`field-input${err(missingName)}`} placeholder="e.g. Corvallis Police" />
         </label>
-        <label className="block">
-          <span className="field-label field-label-required">Phone</span>
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} className={`field-input${err(missingPhone)}`} placeholder="e.g. 541-766-6924" />
-        </label>
+        <div className="space-y-2">
+          <label className="block">
+            <span className="field-label field-label-required">Phone</span>
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} className={`field-input${err(missingPhone)}`} placeholder="e.g. 541-766-6924" />
+          </label>
+          {tddOk && (
+            <label className="block">
+              <span className="field-label">TDD number (optional)</span>
+              <input value={tdd} onChange={(e) => setTdd(e.target.value)} className="field-input" placeholder="e.g. 711" />
+              <span className="mt-0.5 block text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                The line a Deaf caller uses with a TDD (text telephone). Shows right under the main number.
+              </span>
+            </label>
+          )}
+        </div>
         <label className="block">
           <span className="field-label field-label-required">Group</span>
           <select value={group} onChange={(e) => setGroup(e.target.value as NumberGroup)} className={`field-input${err(missingGroup)}`}>

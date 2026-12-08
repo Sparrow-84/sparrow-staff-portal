@@ -4,6 +4,7 @@ import type { Profile } from '@/lib/types';
 import { MOU_STATUS } from '@/lib/partnerships-types';
 import {
   archiveService,
+  hoursLines,
   locationLines,
   markPartnerInfoChecked,
   markServiceChecked,
@@ -113,8 +114,8 @@ export function ServiceDetailPanel({
     <Drawer
       open={open}
       onClose={onClose}
-      title={providerName(service)}
-      subtitle={`${service.name} · ${service.service_type}`}
+      title={service.name}
+      subtitle={`${providerName(service)} · ${service.service_type}`}
       footer={archived
         ? <button onClick={() => void run(async () => { await restoreService(service.id); onClose(); })} className="btn-primary w-full">Restore to the list</button>
         : <button onClick={onEdit} className="btn-primary w-full">Edit program</button>}
@@ -168,6 +169,7 @@ export function ServiceDetailPanel({
         {/* Public details */}
         <section className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-sparrow-green dark:text-sparrow-dark-green">For people seeking help · can go on the website</p>
+          {service.description !== undefined && <Row label="Description" value={service.description ?? null} />}
           <div className="flex flex-wrap gap-1.5">
             {service.serves.map((g) => (
               <span key={g} className="rounded-full bg-sparrow-mist dark:bg-sparrow-dark-surface2 px-2 py-0.5 text-xs font-medium">{g}</span>
@@ -184,7 +186,7 @@ export function ServiceDetailPanel({
             />
           )}
           <Row label="Phone for help" value={service.help_phone} />
-          <Row label="Hours" value={service.hours} />
+          <Row label="Hours" value={hoursLines(service.hours).join('\n') || null} />
           <Row label="First steps" value={service.how_to_access} />
           <Row label="Website" value={service.website ?? partner?.website ?? null} />
         </section>

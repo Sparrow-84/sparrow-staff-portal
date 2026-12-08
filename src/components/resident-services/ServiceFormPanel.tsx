@@ -8,6 +8,8 @@ import {
   SERVES_OPTIONS,
   SERVICE_TYPES,
   createService,
+  descriptionReady,
+  hoursLines,
   locationsReady,
   programAddresses,
   updateService,
@@ -48,6 +50,9 @@ export function ServiceFormPanel({
   const [partnerChoice, setPartnerChoice] = useState('');
   const [providerName, setProviderName] = useState('');
   const [name, setName] = useState('');
+  // Migration 0252: hidden (and never sent) until the column exists.
+  const [descReady, setDescReady] = useState(false);
+  const [description, setDescription] = useState('');
   const [serviceType, setServiceType] = useState('');
   const [serves, setServes] = useState<string[]>([]);
   // Where people go (migration 0224): the organization's addresses, Remote, or Unknown.
@@ -86,6 +91,7 @@ export function ServiceFormPanel({
     setPartnerChoice(service ? (service.partner_id ?? NO_RECORD) : (presetPartnerId ?? ''));
     setProviderName(service?.provider_name ?? '');
     setName(service?.name ?? '');
+    setDescription(service?.description ?? '');
     setServiceType(service?.service_type ?? '');
     setServes(service?.serves ?? []);
     setPickedAddr(service ? programAddresses(service).map((a) => a.id) : []);
@@ -105,7 +111,10 @@ export function ServiceFormPanel({
   }, [open, service, presetPartnerId]);
 
   useEffect(() => {
-    if (open) void locationsReady().then(setLocReady);
+    if (open) {
+      void locationsReady().then(setLocReady);
+      void descriptionReady().then(setDescReady);
+    }
   }, [open]);
 
   // The chosen organization's addresses, to tick where people go.
@@ -169,6 +178,8 @@ export function ServiceFormPanel({
       how_to_access: howTo.trim() || null,
       website: website.trim() || null,
       internal_notes: internalNotes.trim() || null,
+      // Only sent once 0252 adds the column, so saving works before then.
+      ...(descReady ? { description: description.trim() || null } : {}),
       // Only sent when there's something to save or clear, so saving works even before 0200 adds the column.
       ...(goToContactId || service?.go_to_contact_id ? { go_to_contact_id: goToContactId || null } : {}),
       ...(forReview && !service ? { needs_review: true } : {}),
@@ -289,6 +300,29 @@ export function ServiceFormPanel({
 
         <section className="space-y-3 rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border p-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-sparrow-green dark:text-sparrow-dark-green">For people seeking help · can go on the website</p>
+          <div>
+            <label className="field-label" htmlFor="rs-desc">Short description</label>
+            {descReady ? (
+              <>
+                <textarea
+                  id="rs-desc"
+                  rows={2}
+                  maxLength={300}
+                  className="field-input"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="e.g. Free job training and help finding work for people with disabilities."
+                />
+                <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                  One or two lines on what this program is, in plain words. Shows on the website and the printed list.
+                </p>
+              </>
+            ) : (
+              <p className="text-xs text-amber-800 dark:text-amber-200">
+                Waiting on a database update (migration 0252). You can save everything else now and add the description once it runs.
+              </p>
+            )}
+          </div>
           <div id="rs-where" tabIndex={-1} className="space-y-1.5">
             <div className="flex items-baseline justify-between gap-2">
               <span className="field-label field-label-required">Where people go for this program</span>
@@ -323,15 +357,29 @@ export function ServiceFormPanel({
             )}
             {fieldError('rs-where') && <p className="text-xs text-priority-p1">{fieldError('rs-where')}</p>}
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="field-label" htmlFor="rs-phone">Phone people call for help</label>
-              <input id="rs-phone" className="field-input" value={helpPhone} onChange={(e) => setHelpPhone(e.target.value)} placeholder="The public help line" />
-            </div>
-            <div>
-              <label className="field-label" htmlFor="rs-hours">Hours</label>
-              <input id="rs-hours" className="field-input" value={hours} onChange={(e) => setHours(e.target.value)} placeholder="e.g. Intake nightly at 6pm" />
-            </div>
+          <div>
+            <label className="field-label" htmlFor="rs-phone">Phone people call for help</label>
+            <input id="rs-phone" className="field-input" value={helpPhone} onChange={(e) => setHelpPhone(e.target.value)} placeholder="The public help line" />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="rs-hours">Hours</label>
+            <textarea
+              id="rs-hours"
+              rows={3}
+              className="field-input"
+              value={hours}
+              onChange={(e) => setHours(e.target.value)}
+              placeholder={'e.g.\nMon 9am–6pm\nTue 11am–2pm'}
+            />
+            <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+              Different hours on different days? Put each on its own line, or separate them with commas: Mon 9–6, Tue 11–2. They stack one under another.
+            </p>
+            {hoursLines(hours).length > 1 && (
+              <div className="mt-1.5 rounded-lg bg-sparrow-mist/70 dark:bg-sparrow-dark-surface2 px-3 py-2 text-xs">
+                <span className="text-sparrow-gray dark:text-sparrow-dark-gray">Shows as:</span>
+                {hoursLines(hours).map((l, i) => <span key={i} className="block font-medium">{l}</span>)}
+              </div>
+            )}
           </div>
           <div>
             <label className="field-label" htmlFor="rs-how">First steps to get this program</label>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { programAddresses, providerName, type ResidentService } from '@/lib/resident-services';
+import { byProgramName, hoursLines, programAddresses, providerName, type ResidentService } from '@/lib/resident-services';
 import { groupNumbers, longDate, type ResidentNumber } from '@/lib/resident-numbers';
 
 /**
@@ -84,9 +84,11 @@ function PrintFrame({ title, subtitle, note, onDone, children }: { title: string
         .rsp-row > div { display: flex; flex-direction: column; gap: 1pt; }
         .rsp-row b { font-weight: 700; }
         .rsp-how { grid-column: 1 / 3; margin-top: 3pt; }
+        .rsp-desc { color: #444; font-size: 9pt; margin-top: 1pt; }
+        .rsp-tdd { font-weight: 400; color: #444; font-size: 9pt; }
         .rsp-num { display: flex; justify-content: space-between; align-items: baseline; gap: 10pt; padding: 4pt 0; border-bottom: 0.5pt solid #D8D8D8; break-inside: avoid; }
         .rsp-num small { display: block; color: #767676; font-size: 9pt; }
-        .rsp-num b { white-space: nowrap; }
+        .rsp-num b { white-space: nowrap; text-align: right; }
         * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       `}</style>
       <table className="rsp-frame">
@@ -124,7 +126,7 @@ export function PrintList({
   /** Types in the order to print them (what the person came in for first). */
   typeOrder: string[];
   /** The "Other numbers to keep, any time" box: Essential Phone Numbers marked "Also on every Assistance Programs printout". */
-  keepNumbers: Pick<ResidentNumber, 'name' | 'phone' | 'note'>[];
+  keepNumbers: Pick<ResidentNumber, 'name' | 'phone' | 'note' | 'tdd_phone'>[];
   onDone: () => void;
 }) {
   const groups = typeOrder
@@ -132,7 +134,7 @@ export function PrintList({
       type,
       rows: services
         .filter((s) => s.service_type === type)
-        .sort((a, b) => providerName(a).localeCompare(providerName(b)) || a.name.localeCompare(b.name)),
+        .sort(byProgramName),
     }))
     .filter((g) => g.rows.length > 0);
 
@@ -149,13 +151,14 @@ export function PrintList({
           {g.rows.map((s) => (
             <div key={s.id} className="rsp-row">
               <div>
-                <b>{providerName(s)}</b>
-                <span>{s.name}</span>
+                <b>{s.name}</b>
+                <span>{providerName(s)}</span>
+                {s.description && <span className="rsp-desc">{s.description}</span>}
               </div>
               <div>
                 {s.help_phone && <b>{s.help_phone}</b>}
                 <PrintLocations s={s} />
-                {s.hours && <span>{s.hours}</span>}
+                {hoursLines(s.hours).map((l, i) => <span key={i}>{l}</span>)}
               </div>
               {s.how_to_access && <div className="rsp-how"><span><b>First steps:</b> {s.how_to_access}</span></div>}
             </div>
@@ -168,7 +171,10 @@ export function PrintList({
           <b>Other numbers to keep, any time</b>
           <ul>
             {keepNumbers.map((n) => (
-              <li key={`${n.phone}-${n.name}`}><b>{n.phone}</b>{n.name}{n.note ? ` · ${n.note}` : ''}</li>
+              <li key={`${n.phone}-${n.name}`}>
+                <b>{n.phone}</b>{n.name}{n.note ? ` · ${n.note}` : ''}
+                {n.tdd_phone && <><br /><b className="rsp-tdd">TDD {n.tdd_phone}</b></>}
+              </li>
             ))}
           </ul>
         </div></div>
@@ -199,7 +205,7 @@ export function PrintNumbers({ numbers, lastChecked, onDone }: {
           {g.rows.map((n) => (
             <div key={n.id} className="rsp-num">
               <span>{n.name}{n.note && <small>{n.note}</small>}</span>
-              <b>{n.phone}</b>
+              <b>{n.phone}{n.tdd_phone && <small className="rsp-tdd">TDD {n.tdd_phone}</small>}</b>
             </div>
           ))}
         </section>

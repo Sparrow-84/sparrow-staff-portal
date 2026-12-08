@@ -138,8 +138,8 @@ export function AddressForm({
         </label>
       )}
       <label className="block">
-        <span className={`field-label${isPrivate ? ' field-label-required' : ''}`}>City</span>
-        <input value={city} onChange={(e) => setCity(e.target.value)} className={`field-input${err(isPrivate ? !city.trim() : missingPlace)}`} placeholder="e.g. Corvallis" />
+        <span className={`field-label${isPrivate ? ' field-label-required' : ''}`}>City, state and zip code</span>
+        <input value={city} onChange={(e) => setCity(e.target.value)} className={`field-input${err(isPrivate ? !city.trim() : missingPlace)}`} placeholder="e.g. Corvallis, OR 97330" />
       </label>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} className="mt-0.5 h-4 w-4 accent-sparrow-green" />

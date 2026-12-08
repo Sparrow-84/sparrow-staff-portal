@@ -19,6 +19,9 @@ export interface ResidentNumber {
   group_key: NumberGroup;
   name: string;
   phone: string;
+  /** The TDD line for the same number (Telecommunications Device for the Deaf), shown right
+   *  under the main phone (migration 0252). Undefined before 0252 runs; null when none. */
+  tdd_phone?: string | null;
   note: string | null;
   /** Printed in the "Other numbers to keep, any time" box at the bottom of every services list. */
   on_services_list: boolean;
@@ -30,7 +33,15 @@ export interface ResidentNumber {
   checked_by?: string | null;
 }
 
-export type NumberInput = Pick<ResidentNumber, 'group_key' | 'name' | 'phone' | 'note' | 'on_services_list'>;
+export type NumberInput = Pick<ResidentNumber, 'group_key' | 'name' | 'phone' | 'note' | 'on_services_list'>
+  & { tdd_phone?: string | null };
+
+/** False until migration 0252 adds the TDD column. The form hides the TDD box until then and
+ *  never sends it, so adding and editing numbers keep working while we wait. */
+export async function tddReady(): Promise<boolean> {
+  const { error } = await supabase.from('resident_numbers').select('tdd_phone').limit(1);
+  return !error;
+}
 
 /** `missing` is true until migration 0220 creates the table. */
 export async function fetchNumbers(): Promise<{ numbers: ResidentNumber[]; missing: boolean }> {
@@ -67,7 +78,7 @@ export async function deleteNumber(id: string): Promise<void> {
 }
 
 /** The bottom box of the printed services list, before 0220 runs (what was there already). */
-export const FALLBACK_SERVICES_LIST_NUMBERS: Pick<ResidentNumber, 'name' | 'phone' | 'note'>[] = [
+export const FALLBACK_SERVICES_LIST_NUMBERS: Pick<ResidentNumber, 'name' | 'phone' | 'note' | 'tdd_phone'>[] = [
   { phone: '911', name: 'Emergency', note: null },
   { phone: '541-754-0110', name: 'Domestic violence, 24-hour crisis line (CARDV)', note: null },
   { phone: '988', name: 'Suicide & crisis line, call or text', note: null },

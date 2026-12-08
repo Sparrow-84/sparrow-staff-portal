@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { TOWNS, cityArea, type OrgAddress } from './locations';
+import { TOWNS, cityArea, cityName, type OrgAddress } from './locations';
 import type { Partner } from './partnerships-types';
 
 // Resident Services room (migration 0199). The Directory (partners) holds the relationship
@@ -65,6 +65,9 @@ export interface ResidentService {
   partner_id: string | null;
   provider_name: string | null;
   name: string;
+  /** Migration 0252: one or two lines on what the program is, for the website and the printed
+   *  list. Undefined before 0252 runs. */
+  description?: string | null;
   service_type: string;
   serves: string[];
   /** Migration 0216: no longer used (0224 replaced it with locations). */
@@ -103,7 +106,7 @@ export interface ResidentService {
 export type ServiceInput = Pick<ResidentService,
   'partner_id' | 'provider_name' | 'name' | 'service_type' | 'serves'
   | 'help_phone' | 'hours' | 'how_to_access' | 'website' | 'internal_notes'>
-  & { go_to_contact_id?: string | null; needs_review?: boolean; areas?: string[] };
+  & { go_to_contact_id?: string | null; needs_review?: boolean; areas?: string[]; description?: string | null };
 
 /** An organization sent over from the Directory, waiting in the room's "To review" inbox. */
 export interface ServiceReview {
@@ -136,6 +139,40 @@ const SELECT_WITH_LOCATIONS = `${SELECT}, locations:resident_service_locations(a
 /** The organization name a service is listed under. */
 export function providerName(s: Pick<ResidentService, 'provider_name' | 'partner'>): string {
   return s.partner?.name ?? s.provider_name ?? 'Unknown provider';
+}
+
+/** Program name first, then organization (asked for 2026-12-08: the program is what people
+ *  look for). Shared by the room list and the printout. */
+export function byProgramName(a: Pick<ResidentService, 'name' | 'provider_name' | 'partner'>, b: Pick<ResidentService, 'name' | 'provider_name' | 'partner'>): number {
+  return a.name.localeCompare(b.name) || providerName(a).localeCompare(providerName(b));
+}
+
+const DAY_START = /^(mon|tue|wed|thu|fri|sat|sun|weekday|weekend|holiday)/i;
+
+/** Hours, one line each, so different days stack instead of running together. Audrey can
+ *  type each day on its own line, or "Mon 9-6, Tues 11-2" -- a comma splits only when the
+ *  part before it has a time in it and the part after starts with a day, so "Mon, Wed, Fri
+ *  9-5" stays on one line. Display only: the saved text is never changed. */
+export function hoursLines(hours: string | null | undefined): string[] {
+  if (!hours?.trim()) return [];
+  const out: string[] = [];
+  for (const line of hours.split(/\r?\n/)) {
+    // Parts and the separators between them: ["Mon 9-6", ", ", "Tues 11-2"].
+    const bits = line.trim().split(/(\s*[,;]\s*)/);
+    let current = bits[0] ?? '';
+    for (let i = 1; i < bits.length; i += 2) {
+      const sep = bits[i];
+      const part = bits[i + 1] ?? '';
+      if (/\d/.test(current) && DAY_START.test(part)) {
+        out.push(current.trim());
+        current = part;
+      } else {
+        current += sep + part;
+      }
+    }
+    if (current.trim()) out.push(current.trim());
+  }
+  return out;
 }
 
 export function servesGroup(s: Pick<ResidentService, 'serves'>, group: string): boolean {
@@ -195,7 +232,7 @@ export function matchesAreas(s: Pick<ResidentService, 'locations' | 'location_un
   if (s.location_remote && !s.location_unknown) return true;
   const places = programAddresses(s);
   return places.some((a) => {
-    const city = (a.city ?? '').trim().toLowerCase();
+    const city = cityName(a.city);
     const area = cityArea(a.city);
     return picks.some((p) =>
       (TOWNS as readonly string[]).includes(p) ? city === p.toLowerCase() : area === p);
@@ -235,6 +272,13 @@ export function publicDropOffPassed(checkedAt: string | null, now: Date = new Da
 /** False until migration 0224 adds locations (the form then says it's waiting). */
 export async function locationsReady(): Promise<boolean> {
   const { error } = await supabase.from('resident_services').select('location_remote').limit(1);
+  return !error;
+}
+
+/** False until migration 0252 adds the description. The form hides that box until then and
+ *  never sends it, so programs keep saving while we wait. */
+export async function descriptionReady(): Promise<boolean> {
+  const { error } = await supabase.from('resident_services').select('description').limit(1);
   return !error;
 }
 

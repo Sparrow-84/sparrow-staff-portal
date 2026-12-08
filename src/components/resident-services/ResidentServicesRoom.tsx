@@ -9,6 +9,7 @@ import {
   PERSON_GROUPS,
   SERVES_ALL,
   SERVES_FILTER_LABEL,
+  byProgramName,
   closeReviewWithoutServices,
   fetchArchivedServices,
   fetchOpenReviews,
@@ -163,8 +164,8 @@ export function ResidentServicesRoom() {
       .filter((s) => matchesPerson(s, whoFilter))
       .filter((s) => !needsCheckOnly || freshness(s.last_checked_at) !== 'fresh')
       .filter((s) => !needLocationOnly || needsLocation(s))
-      .filter((s) => !q || `${providerName(s)} ${s.name} ${s.how_to_access ?? ''}`.toLowerCase().includes(q))
-      .sort((a, b) => providerName(a).localeCompare(providerName(b)) || a.name.localeCompare(b.name));
+      .filter((s) => !q || `${s.name} ${providerName(s)} ${s.description ?? ''} ${s.how_to_access ?? ''}`.toLowerCase().includes(q))
+      .sort(byProgramName);
   }, [inType, whoFilter, needsCheckOnly, needLocationOnly, search]);
   const needLocationCount = useMemo(() => services.filter(needsLocation).length, [services]);
 
@@ -300,8 +301,8 @@ export function ResidentServicesRoom() {
                 onClick={() => setSelectedId(s.id)}
                 className="grid gap-1 rounded-xl border border-dashed border-sparrow-rule dark:border-sparrow-dark-border bg-white/60 dark:bg-sparrow-dark-surface p-4 text-left transition hover:border-sparrow-green"
               >
-                <span className="font-serif text-lg font-semibold leading-tight">{providerName(s)}</span>
-                <span className="text-sm">{s.name} · {s.service_type}</span>
+                <span className="font-serif text-lg font-semibold leading-tight">{s.name}</span>
+                <span className="text-sm">{providerName(s)} · {s.service_type}</span>
                 <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
                   Archived {s.archived_at ? new Date(s.archived_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : ''}
                 </span>
@@ -374,7 +375,7 @@ export function ResidentServicesRoom() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by organization or program…"
+            placeholder="Search by program or organization…"
             className="field-input mt-0 w-full sm:ml-auto sm:w-64"
           />
         </div>
@@ -394,10 +395,11 @@ export function ResidentServicesRoom() {
             className="grid gap-2 rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 text-left transition hover:border-sparrow-green dark:hover:border-sparrow-dark-green"
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="font-serif text-lg font-semibold leading-tight">{providerName(s)}</span>
+              <span className="font-serif text-lg font-semibold leading-tight">{s.name}</span>
               <span className="rounded-full bg-sparrow-mist dark:bg-sparrow-dark-surface2 px-2 py-0.5 text-[11px] font-medium">{s.service_type}</span>
             </div>
-            <span className="text-sm">{s.name}</span>
+            <span className="text-sm">{providerName(s)}</span>
+            {s.description && <span className="line-clamp-2 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{s.description}</span>}
             {s.help_phone && <span className="select-text text-sm font-medium tabular-nums">{s.help_phone}</span>}
             <div className="flex flex-wrap gap-1">
               {s.serves.map((g) => (

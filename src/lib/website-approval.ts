@@ -8,6 +8,8 @@ import { supabase } from './supabase';
 /** The approved copy / the live record, in the same raw shape (see rs_service_snapshot). */
 export interface WebSnapshot {
   name: string | null;
+  /** Migration 0252; missing from copies saved before it. */
+  description?: string | null;
   service_type: string | null;
   serves: string[] | null;
   help_phone: string | null;
@@ -60,8 +62,9 @@ function shown(d: WebSnapshot): [string, string][] {
         ...(d.location_remote ? ['Remote'] : []),
       ].join('\n') || 'None';
   return [
-    ['Organization', d.partner_name ?? d.provider_name ?? ''],
     ['Program', d.name ?? ''],
+    ['Organization', d.partner_name ?? d.provider_name ?? ''],
+    ['Description', d.description ?? ''],
     ['Type', d.service_type ?? ''],
     ['Who it serves', (d.serves ?? []).join(', ')],
     ['Phone people call', d.help_phone ?? ''],

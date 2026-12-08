@@ -44,7 +44,7 @@ export function WebChangesBox({
           const who = (c.changed_by ?? []).map((id) => (id ? nameFor(id) ?? 'Someone' : 'The system')).join(', ');
           return (
             <div key={c.service_id} className="rounded-lg border border-sky-200 dark:border-sky-500/30 bg-white dark:bg-sparrow-dark-surface p-3">
-              <p className="font-medium">{c.live.partner_name ?? c.live.provider_name}: {c.live.name}</p>
+              <p className="font-medium">{c.live.name} · {c.live.partner_name ?? c.live.provider_name}</p>
               <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
                 Changed by {who || 'someone'}{c.changed_at ? `, ${shortDay(c.changed_at)}` : ''}
               </p>
