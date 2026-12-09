@@ -9,6 +9,7 @@ import {
 import { createStaff, updateStaff, type StaffInput } from '@/lib/admin';
 import { SOP_ROOMS, type SopRoom } from '@/lib/documents-types';
 import { useRequiredFields } from '@/hooks/useRequiredFields';
+import { DeclinedEventsSection } from './DeclinedEventsSection';
 
 interface Props {
   open: boolean;
@@ -455,6 +456,8 @@ export function StaffPanel({ open, staff, allStaff, onClose, onChanged }: Props)
               tasks and notes stay.
             </p>
           )}
+
+          {staff && <DeclinedEventsSection staffId={staff.id} staffName={staff.full_name} />}
 
           {error && <p className="mt-4 text-sm text-priority-p1">{error}</p>}
         </div>

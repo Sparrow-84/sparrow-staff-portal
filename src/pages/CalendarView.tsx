@@ -9,7 +9,7 @@ const CALENDAR_HELP_SECTIONS = [
       { label: 'My Depts', desc: 'Events from your department rooms. Enable sub-department chips to filter further. LCP sessions appear here when toggled on.' },
       { label: 'Personal', desc: 'Your agenda: personal reminders and appointments you add (only you ever see those, including admins), plus any All Staff or dept event you\'re attending or created — even from a department that isn\'t your own.' },
       { label: 'Deadlines', desc: 'Your task due dates shown as labeled pills — red for P1, gold for P2, gray for P3/P4.' },
-      { label: 'Office Rooms', desc: 'Shows all events that have an office room booked. Hover any event to see which room. Use this to check availability before scheduling a meeting in the office.' },
+      { label: 'Office Rooms', desc: 'Shows all events that have an office room booked, with the room name at the start of each one. Use this to check availability before scheduling a meeting in the office.' },
     ],
     note: 'Each layer is independent — toggle any combination. Your settings are remembered.',
   },
@@ -413,6 +413,17 @@ export function CalendarView() {
     // Fallback for events without labels (pre-migration or unlabeled)
     return ev.is_personal ? 'bg-slate-100 dark:bg-slate-500/15 text-slate-600 dark:text-slate-300' : KIND_PILL[ev.kind];
   }
+  // Tooltip subtitle: label, then the booked room (if any).
+  function tooltipSub(ev: CalendarEvent): string {
+    const parts = [ev.label?.name ?? (ev.is_personal ? 'Personal' : KIND_LABEL[ev.kind])];
+    if (ev.office_room?.name) parts.push(ev.office_room.name);
+    return parts.join(' · ');
+  }
+  // With the Office Rooms layer on, the booked room leads the pill text so a phone
+  // (no hover) can still see which room is taken.
+  function roomPrefix(ev: CalendarEvent): string {
+    return showRooms && ev.office_room?.name ? `${ev.office_room.name} · ` : '';
+  }
 
   // Suppress unused import warning — LAYER_PILL referenced via getLayerPill
   void LAYER_PILL;
@@ -573,18 +584,16 @@ export function CalendarView() {
                             {/* Single-day events */}
                             <div className={`mt-1 space-y-0.5 ${isPast ? 'opacity-60' : ''}`}>
                               {shown.map(ev => {
-                                const roomName = ev.office_room?.name ?? null;
-                                const labelName = ev.label?.name ?? (ev.is_personal ? 'Personal' : KIND_LABEL[ev.kind]);
                                 return (
                                   <button
                                     key={ev.id}
                                     onClick={() => setDetailEvent(ev)}
                                     className={`flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-[10px] font-medium leading-tight transition hover:opacity-75 ${eventPillClass(ev)}`}
-                                    onMouseEnter={(e) => setCalTooltip({ title: ev.title, sub: roomName ? `${labelName} · ${roomName}` : labelName, time: ev.all_day ? undefined : shortTime(ev.starts_at), location: ev.location ?? undefined, x: e.clientX, y: e.clientY })}
+                                    onMouseEnter={(e) => setCalTooltip({ title: ev.title, sub: tooltipSub(ev), time: ev.all_day ? undefined : shortTime(ev.starts_at), location: ev.location ?? undefined, x: e.clientX, y: e.clientY })}
                                     onMouseLeave={() => setCalTooltip(null)}
                                   >
                                     <span className="min-w-0 truncate">
-                                      {ev.is_personal ? '· ' : ''}{ev.all_day ? '' : `${shortTime(ev.starts_at)} · `}{ev.title}
+                                      {ev.is_personal ? '· ' : ''}{ev.all_day ? '' : `${shortTime(ev.starts_at)} · `}{roomPrefix(ev)}{ev.title}
                                     </span>
                                     {notedEventIds.has(ev.id) && (
                                       <span className="h-2 w-2 shrink-0 rounded-full bg-sparrow-gold ring-1 ring-black/30 dark:ring-white/40" aria-hidden />
@@ -663,10 +672,10 @@ export function CalendarView() {
                             width: `calc(${widthPct}% - ${leftAdj}px - ${rightAdj}px)`,
                             top: topPx,
                           }}
-                          onMouseEnter={(e) => setCalTooltip({ title: bar.event.title, sub: bar.event.label?.name ?? (bar.event.is_personal ? 'Personal' : KIND_LABEL[bar.event.kind]), x: e.clientX, y: e.clientY })}
+                          onMouseEnter={(e) => setCalTooltip({ title: bar.event.title, sub: tooltipSub(bar.event), x: e.clientX, y: e.clientY })}
                           onMouseLeave={() => setCalTooltip(null)}
                         >
-                          <span className="min-w-0 truncate">{bar.event.title}</span>
+                          <span className="min-w-0 truncate">{roomPrefix(bar.event)}{bar.event.title}</span>
                           {notedEventIds.has(bar.event.id) && (
                             <span className="h-1.5 w-1.5 shrink-0 rounded-full border border-black/40 bg-white dark:bg-sparrow-dark-surface" aria-hidden />
                           )}

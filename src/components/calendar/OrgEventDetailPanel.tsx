@@ -199,9 +199,9 @@ export function OrgEventDetailPanel({ event, currentUserId, isAdmin, profiles, o
         if (attending) await removeAttendee(event.id, currentUserId);
         else await setMyAttendance(event.id, currentUserId, 'opted_out');
       } else {
-        // Dept events default to not attending; only store a row when accepting
-        if (attending) await setMyAttendance(event.id, currentUserId, 'attending');
-        else await removeAttendee(event.id, currentUserId);
+        // Dept events default to not attending. A No is still stored ('opted_out') so the
+        // event stays visible (greyed out) on the calendar and can be reopened later.
+        await setMyAttendance(event.id, currentUserId, attending ? 'attending' : 'opted_out');
       }
       setAttendees(await fetchEventAttendees(event.id));
       setAttendancePrompt(null);
@@ -737,6 +737,13 @@ export function OrgEventDetailPanel({ event, currentUserId, isAdmin, profiles, o
             </div>
           )}
 
+          {event.office_room?.name && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-sparrow-gray dark:text-sparrow-dark-gray">Office room booked</p>
+              <p className="mt-0.5 text-sm text-sparrow-ink dark:text-sparrow-dark-ink">{event.office_room.name}</p>
+            </div>
+          )}
+
           {/* Attendance — hidden for personal events */}
           {!event.is_personal && (
             <div>
@@ -814,11 +821,17 @@ export function OrgEventDetailPanel({ event, currentUserId, isAdmin, profiles, o
           {/* Attendees — dept events. Anyone can add anyone; you remove yourself with "No" above. */}
           {!event.is_personal && event.department !== null && (() => {
             const going = attendees.filter((a) => a.status === 'attending');
-            const goingIds = going.map((a) => a.staff_id);
+            // Anyone with a row (going or said no) is left out of the picker: re-adding
+            // someone who said no wouldn't override their answer, they'd just get pinged.
+            const rowIds = attendees.map((a) => a.staff_id);
             const others = going.filter((a) => a.staff_id !== currentUserId);
+            const declinedNames = attendees
+              .filter((a) => a.status === 'opted_out' && a.staff_id !== currentUserId)
+              .map((a) => profiles.find((p) => p.id === a.staff_id)?.full_name)
+              .filter(Boolean);
             const matches = peopleSearch.trim()
               ? profiles.filter((p) =>
-                  !goingIds.includes(p.id) &&
+                  !rowIds.includes(p.id) &&
                   p.full_name.toLowerCase().includes(peopleSearch.trim().toLowerCase()),
                 )
               : [];
@@ -854,6 +867,11 @@ export function OrgEventDetailPanel({ event, currentUserId, isAdmin, profiles, o
                   </div>
                 ) : (
                   <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">No one else added yet.</p>
+                )}
+                {declinedNames.length > 0 && (
+                  <p className="mt-1.5 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                    Not going: {declinedNames.join(', ')}
+                  </p>
                 )}
 
                 {peoplePrompt ? (

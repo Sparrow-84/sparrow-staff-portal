@@ -324,15 +324,16 @@ export async function setMyAttendanceForSeries(
   const ids = await fetchSeriesEventIds(recurrenceId, fromStartsAt);
   if (!ids.length) return;
 
-  // All Staff defaults to attending (row only needed to decline); dept events
-  // default to not attending (row only needed to accept) — same rule as setMyAttendance.
-  const needsRow = isAllStaff ? !attending : attending;
+  // All Staff defaults to attending, so a Yes there just clears the row. Any No (All Staff
+  // or dept) is stored as 'opted_out' so the calendar can keep showing the declined event
+  // greyed out — deleting the row made a declined dept event vanish with no way back.
+  const needsRow = !(isAllStaff && attending);
   if (needsRow) {
     const { error: upsertErr } = await supabase.from('event_attendees').upsert(
       ids.map((id) => ({
         event_id: id,
         staff_id: userId,
-        status: (isAllStaff ? 'opted_out' : 'attending') as 'attending' | 'opted_out',
+        status: (attending ? 'attending' : 'opted_out') as 'attending' | 'opted_out',
         added_by: userId,
       })),
     );
@@ -344,6 +345,71 @@ export async function setMyAttendanceForSeries(
       .eq('staff_id', userId)
       .in('event_id', ids);
     if (delErr) throw new Error(delErr.message);
+  }
+}
+
+export type DeclinedEvent = {
+  id: string;
+  title: string;
+  starts_at: string;
+  all_day: boolean;
+  department: Department | null;
+  recurrence_id: string | null;
+};
+
+/**
+ * Admin: upcoming events a staff member said No to. Declined events are hidden from
+ * that person's calendar, so this is the way back if they change their mind.
+ */
+export async function fetchDeclinedEvents(staffId: string): Promise<DeclinedEvent[]> {
+  const { data, error } = await supabase
+    .from('event_attendees')
+    .select('event:calendar_events(id, title, starts_at, all_day, department, recurrence_id)')
+    .eq('staff_id', staffId)
+    .eq('status', 'opted_out');
+  if (error) throw new Error(error.message);
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000; // keep today's events in the list
+  return (data ?? [])
+    .map((r) => (Array.isArray(r.event) ? r.event[0] : r.event) as DeclinedEvent | null)
+    .filter((ev): ev is DeclinedEvent => !!ev && new Date(ev.starts_at).getTime() >= cutoff)
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+}
+
+/**
+ * Admin: undo someone's No on these events. All Staff events go back to the default
+ * (attending); dept events get an 'attending' row added by the admin. The person is
+ * notified, so they know it's back on their calendar.
+ * RLS: admins can delete any attendee row (0237); anyone can insert a row they add.
+ */
+export async function restoreDeclinedEvents(
+  events: DeclinedEvent[],
+  staffId: string,
+  adminId: string,
+): Promise<void> {
+  if (!events.length) return;
+  const { error: delErr } = await supabase
+    .from('event_attendees')
+    .delete()
+    .eq('staff_id', staffId)
+    .in('event_id', events.map((e) => e.id));
+  if (delErr) throw new Error(delErr.message);
+
+  const deptRows = events
+    .filter((e) => e.department !== null)
+    .map((e) => ({ event_id: e.id, staff_id: staffId, status: 'attending' as const, added_by: adminId }));
+  if (deptRows.length) {
+    const { error: insErr } = await supabase.from('event_attendees').insert(deptRows);
+    if (insErr) throw new Error(insErr.message);
+  }
+
+  if (staffId !== adminId) {
+    await supabase.rpc('notify_event_attendees', {
+      p_staff_ids: [staffId],
+      p_actor_id: adminId,
+      p_event_id: events[0].id,
+      p_event_title: events[0].title,
+      p_notification_type: 'event_invited',
+    });
   }
 }
 
