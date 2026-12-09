@@ -307,7 +307,9 @@ export function PartnershipCommsTab({ profiles }: { profiles: Profile[] }) {
                       </label>
                       <textarea
                         className="field-input w-full resize-none text-sm"
-                        rows={2}
+                        // Grow with the text so a long list (e.g. Christmas card recipients)
+                        // is readable without scrolling inside a tiny box.
+                        rows={Math.max(2, (notesById[comm.id] ?? '').split('\n').length + 1)}
                         placeholder="Add notes…"
                         value={notesById[comm.id] ?? ''}
                         onChange={(e) => setNotesById((prev) => ({ ...prev, [comm.id]: e.target.value }))}
