@@ -8,7 +8,7 @@ export interface Announcement {
   created_at: string;
 }
 
-export type NotificationType = 'assigned' | 'commented' | 'edited' | 'mentioned' | 'event_invited' | 'event_removed' | 'event_created' | 'pushed_back' | 'new_contact' | 'handoff';
+export type NotificationType = 'assigned' | 'commented' | 'edited' | 'mentioned' | 'event_invited' | 'event_removed' | 'event_created' | 'event_updated' | 'event_deleted' | 'lcp_event_updated' | 'lcp_event_deleted' | 'pushed_back' | 'new_contact' | 'handoff' | 'poll_invited' | 'poll_nudge' | 'poll_answered' | 'poll_cancelled';
 
 export interface AppNotification {
   id: string;

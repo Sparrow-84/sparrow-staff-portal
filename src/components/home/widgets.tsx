@@ -349,6 +349,14 @@ function describe(n: AppNotification): string {
   if (n.type === 'mentioned') return `${who} mentioned you`;
   if (n.type === 'event_invited') return `${who} added you to an event`;
   if (n.type === 'event_removed') return `${who} removed you from an event`;
+  if (n.type === 'event_updated') return `${who} changed an event`;
+  if (n.type === 'event_deleted') return `${who} deleted an event`;
+  if (n.type === 'lcp_event_updated') return `${who} changed an LCP event`;
+  if (n.type === 'lcp_event_deleted') return `${who} deleted an LCP event`;
+  if (n.type === 'poll_invited') return `${who} wants to find a meeting time (Calendar → Polls)`;
+  if (n.type === 'poll_nudge') return 'Reminder: a meeting poll needs your answer (Calendar → Polls)';
+  if (n.type === 'poll_answered') return 'Everyone has answered your meeting poll';
+  if (n.type === 'poll_cancelled') return `${who} cancelled a meeting poll`;
   if (n.type === 'edited') return `${who} updated a task assigned to you`;
   return `${who} commented on a task`;
 }

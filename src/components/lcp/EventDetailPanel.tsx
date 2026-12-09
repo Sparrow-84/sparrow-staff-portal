@@ -5,6 +5,27 @@ import { withTzOffset, toLocalDate, toLocalTime } from '@/lib/calendar';
 import { dayLabel, timeLabel } from '@/lib/lcp-format';
 import { useAuth } from '@/auth/AuthContext';
 import { sendPush, sendLcpFamilyPush } from '@/lib/push';
+import { supabase } from '@/lib/supabase';
+
+/**
+ * Every staff notification goes in the bell, with the phone push going to the same people
+ * (all staff except whoever made the change). Migration 0254; before it runs, only the push
+ * goes out. Never throws: the edit/delete already happened.
+ */
+async function notifyStaffOfLcpEventChange(eventId: string, title: string, type: 'lcp_event_updated' | 'lcp_event_deleted', actorId: string | undefined) {
+  try {
+    await supabase.rpc('notify_lcp_event_change', { p_event_id: eventId, p_title: title, p_type: type });
+  } catch (e) {
+    console.error('Could not add LCP event bell notifications:', e);
+  }
+  void sendPush({
+    to: 'staff',
+    excludeId: actorId,
+    title: type === 'lcp_event_updated' ? 'LCP schedule update' : 'LCP event cancelled',
+    body: type === 'lcp_event_updated' ? `${title} has been updated` : `${title} was deleted from the LCP calendar`,
+    url: `${window.location.origin}/lcp`,
+  });
+}
 import { Drawer } from './Drawer';
 import { useRequiredFields } from '@/hooks/useRequiredFields';
 
@@ -108,13 +129,7 @@ export function EventDetailPanel({ event, onClose, onLogSession, onDeleted, onCh
       setMode('view');
       const pushTitle = 'LCP schedule update';
       const pushBody = `${editTitle.trim()} has been updated`;
-      void sendPush({
-        to: 'staff',
-        excludeId: profile?.id,
-        title: pushTitle,
-        body: pushBody,
-        url: `${window.location.origin}/lcp`,
-      });
+      void notifyStaffOfLcpEventChange(event.id, editTitle.trim(), 'lcp_event_updated', profile?.id);
       // No url: window.location.origin here is the STAFF portal, which families can't use.
       // Without one, OneSignal opens the LCP portal's own configured site URL.
       void sendLcpFamilyPush({
@@ -150,6 +165,7 @@ export function EventDetailPanel({ event, onClose, onLogSession, onDeleted, onCh
       } else {
         await deleteEvent(event.id);
       }
+      void notifyStaffOfLcpEventChange(event.id, event.title, 'lcp_event_deleted', profile?.id);
       setDeletingMode(null);
       setConfirmStep('idle');
       onDeleted();

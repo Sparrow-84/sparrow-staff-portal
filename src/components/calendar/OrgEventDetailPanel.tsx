@@ -5,6 +5,8 @@ import {
   addEventComment,
   deleteCalendarEvent,
   deleteCalendarEventAndFuture,
+  fetchEventNotifyRecipients,
+  notifyEventChange,
   fetchEventAttendees,
   fetchEventComments,
   fetchOfficeRooms,
@@ -25,7 +27,6 @@ import {
   type EventComment,
 } from '@/lib/calendar';
 import { parseMentionIds } from '@/lib/chat';
-import { sendPush } from '@/lib/push';
 import { Drawer } from '@/components/lcp/Drawer';
 import { MentionInput } from '@/components/chat/MentionInput';
 import { CalendarLabelPicker } from '@/components/calendar/CalendarLabelPicker';
@@ -346,15 +347,10 @@ export function OrgEventDetailPanel({ event, currentUserId, isAdmin, profiles, o
       }
 
       setMode('view');
-      // Never broadcast a personal event's title to the whole staff.
+      // Attendees hear about the change in the bell + on their phone (personal events: nobody).
       if (!event.is_personal) {
-        void sendPush({
-          to: 'staff',
-          excludeId: currentUserId,
-          title: 'Calendar update',
-          body: `${editTitle.trim()} has been updated`,
-          url: `${window.location.origin}/calendar`,
-        });
+        const recipients = await fetchEventNotifyRecipients(event.id);
+        void notifyEventChange(recipients, currentUserId, event.id, editTitle.trim(), 'event_updated');
       }
       onUpdated();
     } catch (e) {
@@ -369,11 +365,14 @@ export function OrgEventDetailPanel({ event, currentUserId, isAdmin, profiles, o
     setDeletingMode(mode);
     setError(null);
     try {
+      // Look up who to tell BEFORE deleting: their attendance rows are deleted with the event.
+      const recipients = event.is_personal ? [] : await fetchEventNotifyRecipients(event.id);
       if (mode === 'future' && event.recurrence_id) {
         await deleteCalendarEventAndFuture(event.recurrence_id, event.starts_at);
       } else {
         await deleteCalendarEvent(event.id);
       }
+      void notifyEventChange(recipients, currentUserId, event.id, event.title, 'event_deleted');
       setDeletingMode(null);
       setConfirm(false);
       onDeleted();

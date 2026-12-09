@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { syncGoogleCalendarImport } from './googleCalendarSync';
+import { sendPush } from './push';
 import type { Department, OfficeRoom } from './types';
 
 // ── Calendar labels ───────────────────────────────────────────────────
@@ -410,6 +411,50 @@ export async function restoreDeclinedEvents(
       p_event_title: events[0].title,
       p_notification_type: 'event_invited',
     });
+  }
+}
+
+/**
+ * Who hears about an edit or delete of this event (migration 0254): All Staff event =
+ * everyone who hasn't said No; dept event = everyone attending; plus the creator.
+ * Never the person making the change. Read BEFORE deleting (the attendee rows go with it).
+ * Returns [] if 0254 hasn't run yet.
+ */
+export async function fetchEventNotifyRecipients(eventId: string): Promise<string[]> {
+  const { data, error } = await supabase.rpc('event_notify_recipients', { p_event_id: eventId });
+  if (error) return [];
+  return (data as string[] | null) ?? [];
+}
+
+/**
+ * Tells attendees an event was changed or deleted: a bell notification AND a phone push,
+ * to the same people (every notification goes in the bell; pushes never go alone).
+ * Never throws: the edit/delete already happened, a notification failure mustn't undo that.
+ */
+export async function notifyEventChange(
+  recipientIds: string[],
+  actorId: string,
+  eventId: string,
+  eventTitle: string,
+  type: 'event_updated' | 'event_deleted',
+): Promise<void> {
+  const ids = recipientIds.filter((id) => id !== actorId);
+  if (!ids.length) return;
+  try {
+    await supabase.rpc('notify_event_attendees', {
+      p_staff_ids: ids,
+      p_actor_id: actorId,
+      p_event_id: eventId,
+      p_event_title: eventTitle,
+      p_notification_type: type,
+    });
+  } catch (e) {
+    console.error('Could not send event change notifications:', e);
+  }
+  const pushTitle = type === 'event_updated' ? 'Event changed' : 'Event cancelled';
+  const pushBody = type === 'event_updated' ? `${eventTitle} was changed. Open the calendar to see the details.` : `${eventTitle} was deleted from the calendar.`;
+  for (const userId of ids) {
+    void sendPush({ to: 'user', userId, title: pushTitle, body: pushBody, url: `${window.location.origin}/calendar` });
   }
 }
 

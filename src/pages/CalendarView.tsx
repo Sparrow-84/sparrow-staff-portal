@@ -17,6 +17,8 @@ const CALENDAR_HELP_SECTIONS = [
     heading: 'Adding events',
     items: [
       { label: '+ Add event button', desc: 'Opens a form to create an org-wide event. Appears on the All Staff layer for every staff member.' },
+      { label: 'Poll times button', desc: "Not sure when people are free? Offer 2–5 times and invite staff. Each person taps each time: once = Works, twice = Possible, not ideal, three times = Can't. Only you see everyone's answers. Pick the best time and click Book this time: it goes on everyone's calendar." },
+      { label: 'Polls button', desc: 'Shows polls waiting for your answer (red number) and polls you sent. Appears once you have any.' },
       { label: 'Click any day', desc: 'Hover a day cell and click the + that appears to add an event pre-filled with that date.' },
     ],
   },
@@ -35,6 +37,11 @@ import { LABEL_COLORS } from '@/components/LabelPill';
 import { AddOrgEventPanel } from '@/components/calendar/AddOrgEventPanel';
 import { OrgEventDetailPanel } from '@/components/calendar/OrgEventDetailPanel';
 import { MeetingNotesView } from '@/components/calendar/MeetingNotesView';
+import { PollCreatePanel } from '@/components/calendar/polls/PollCreatePanel';
+import { PollAnswerPanel } from '@/components/calendar/polls/PollAnswerPanel';
+import { PollResultsPanel } from '@/components/calendar/polls/PollResultsPanel';
+import { PollsListPanel } from '@/components/calendar/polls/PollsListPanel';
+import { fetchMyPolls, fetchPollDetail, type InvitedPoll, type MyPoll } from '@/lib/polls';
 import { fetchOrgCalLcpEvents } from '@/lib/lcp';
 import type { LcpEvent } from '@/lib/lcp-types';
 import { EVENT_LABEL } from '@/lib/lcp-types';
@@ -157,6 +164,68 @@ export function CalendarView() {
   const [lcpOrgEvents, setLcpOrgEvents] = useState<LcpEvent[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [myAttendance, setMyAttendance] = useState<EventAttendee[]>([]);
+
+  // ── Meeting polls (migration 0253) ──
+  const [polls, setPolls] = useState<{ mine: MyPoll[]; invited: InvitedPoll[]; available: boolean }>({ mine: [], invited: [], available: false });
+  const [pollsListOpen, setPollsListOpen] = useState(false);
+  const [pollCreateOpen, setPollCreateOpen] = useState(false);
+  const [answerPollId, setAnswerPollId] = useState<string | null>(null);
+  const [resultsPollId, setResultsPollId] = useState<string | null>(null);
+
+  const loadPolls = useCallback(async () => {
+    if (!profile) return;
+    setPolls(await fetchMyPolls(profile.id));
+  }, [profile]);
+  useEffect(() => { void loadPolls(); }, [loadPolls]);
+
+  // Organizer gets the results grid; everyone else gets the answer screen.
+  const openPoll = useCallback(async (pollId: string) => {
+    if (!profile) return;
+    setPollsListOpen(false);
+    const known = polls.mine.find((p) => p.id === pollId);
+    if (known) { setResultsPollId(pollId); return; }
+    if (polls.invited.some((p) => p.id === pollId)) { setAnswerPollId(pollId); return; }
+    const detail = await fetchPollDetail(pollId);
+    if (!detail) return;
+    if (detail.poll.created_by === profile.id) setResultsPollId(pollId);
+    else setAnswerPollId(pollId);
+  }, [profile, polls]);
+
+  // Arriving from a poll notification: sessionStorage covers coming from another view,
+  // the window event covers already being on Calendar (mirrors pendingEventOpen below).
+  useEffect(() => {
+    const id = sessionStorage.getItem('sparrow.pendingPollOpen');
+    if (!id || !profile) return;
+    sessionStorage.removeItem('sparrow.pendingPollOpen');
+    void openPoll(id);
+  }, [profile, openPoll]);
+  useEffect(() => {
+    function onOpenPollEvent(e: Event) {
+      sessionStorage.removeItem('sparrow.pendingPollOpen');
+      void openPoll((e as CustomEvent<string>).detail);
+    }
+    window.addEventListener('sparrow:openPoll', onOpenPollEvent);
+    return () => window.removeEventListener('sparrow:openPoll', onOpenPollEvent);
+  }, [openPoll]);
+
+  // Titles of my own timed events overlapping a window: personal ones, and All Staff /
+  // dept events I'm attending or created. Used for the "You already have…" poll hints.
+  const myBusy = useCallback((startsAt: string, endsAt: string): string[] => {
+    const s = new Date(startsAt).getTime();
+    const e = new Date(endsAt).getTime();
+    const att = new Map(myAttendance.map((a) => [a.event_id, a.status]));
+    return events
+      .filter((ev) => {
+        if (ev.all_day || !ev.ends_at) return false;
+        const mine = ev.is_personal
+          || (ev.department === null ? att.get(ev.id) !== 'opted_out' : att.get(ev.id) === 'attending' || ev.created_by === profile?.id);
+        return mine && new Date(ev.starts_at).getTime() < e && new Date(ev.ends_at).getTime() > s;
+      })
+      .map((ev) => ev.title);
+  }, [events, myAttendance, profile?.id]);
+
+  const pollsWaiting = polls.invited.filter((p) => p.status === 'open' && !p.answered).length;
+  const hasPolls = polls.mine.length + polls.invited.length > 0;
 
   const load = useCallback(async () => {
     try {
@@ -511,6 +580,21 @@ export function CalendarView() {
           >
             ?
           </button>
+          {hasPolls && (
+            <button onClick={() => setPollsListOpen(true)} className="btn-secondary relative text-sm">
+              Polls
+              {pollsWaiting > 0 && (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-priority-p1 px-1 text-[11px] font-semibold text-white" aria-label={`${pollsWaiting} waiting for your answer`}>
+                  {pollsWaiting}
+                </span>
+              )}
+            </button>
+          )}
+          {polls.available && (
+            <button onClick={() => setPollCreateOpen(true)} className="btn-secondary text-sm">
+              Poll times
+            </button>
+          )}
           <button onClick={() => openAdd(todayStr)} className="btn-primary text-sm">
             + Add event
           </button>
@@ -723,6 +807,41 @@ export function CalendarView() {
         onDeleted={() => { setDetailEvent(null); void load(); }}
         onUpdated={() => { setDetailEvent(null); void load(); }}
         onOpenNotes={(ev) => { setDetailEvent(null); setNotesEvent(ev); }}
+      />
+      <PollsListPanel
+        open={pollsListOpen}
+        mine={polls.mine}
+        invited={polls.invited}
+        onClose={() => setPollsListOpen(false)}
+        onOpenPoll={(id) => void openPoll(id)}
+        onNewPoll={() => { setPollsListOpen(false); setPollCreateOpen(true); }}
+      />
+      <PollCreatePanel
+        open={pollCreateOpen}
+        currentUserId={profile?.id ?? ''}
+        userDepts={myDepts}
+        profiles={profiles}
+        myBusy={myBusy}
+        onClose={() => setPollCreateOpen(false)}
+        onCreated={(id) => { setPollCreateOpen(false); void loadPolls().then(() => setResultsPollId(id)); }}
+      />
+      <PollAnswerPanel
+        pollId={answerPollId}
+        currentUserId={profile?.id ?? ''}
+        myBusy={myBusy}
+        onClose={() => setAnswerPollId(null)}
+        onChanged={() => void loadPolls()}
+      />
+      <PollResultsPanel
+        pollId={resultsPollId}
+        profiles={profiles}
+        onClose={() => setResultsPollId(null)}
+        onChanged={() => { void loadPolls(); void load(); }}
+        onOpenEvent={(eventId) => {
+          setResultsPollId(null);
+          const ev = events.find((x) => x.id === eventId);
+          if (ev) setDetailEvent(ev);
+        }}
       />
       {calTooltip && <CalTooltip s={calTooltip} />}
       {notesEvent && profile && (

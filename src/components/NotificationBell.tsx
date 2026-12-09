@@ -35,6 +35,14 @@ function describe(n: AppNotification): string {
   if (n.type === 'event_created') return `${who} posted a new All Staff event`;
   if (n.type === 'event_invited') return `${who} added you to an event`;
   if (n.type === 'event_removed') return `${who} removed you from an event`;
+  if (n.type === 'event_updated') return `${who} changed "${n.body ?? 'an event'}"`;
+  if (n.type === 'event_deleted') return `${who} deleted "${n.body ?? 'an event'}"`;
+  if (n.type === 'lcp_event_updated') return `${who} changed LCP event "${n.body ?? 'an event'}"`;
+  if (n.type === 'lcp_event_deleted') return `${who} deleted LCP event "${n.body ?? 'an event'}"`;
+  if (n.type === 'poll_invited') return `${who} wants to find a time: ${n.body ?? 'a meeting poll'}`;
+  if (n.type === 'poll_nudge') return `Reminder: please answer the poll "${n.body ?? 'meeting poll'}"`;
+  if (n.type === 'poll_answered') return `Everyone has answered your poll "${n.body ?? 'meeting poll'}"`;
+  if (n.type === 'poll_cancelled') return `${who} cancelled the poll "${n.body ?? 'meeting poll'}"`;
   if (n.type === 'new_contact') return `${who} added a new contact: ${n.body ?? 'a contact'}`;
   if (n.type === 'handoff') return `${who} handed off ${n.body ?? 'a record'} to you`;
   if (n.type === 'commented') return `${who} commented on a task`;
@@ -43,7 +51,9 @@ function describe(n: AppNotification): string {
 
 function viewForNotification(n: AppNotification): View {
   if (n.type === 'mentioned') return 'messages';
-  if (n.type === 'event_created' || n.type === 'event_invited' || n.type === 'event_removed') return 'calendar';
+  if (n.type === 'event_created' || n.type === 'event_invited' || n.type === 'event_removed' || n.type === 'event_updated' || n.type === 'event_deleted') return 'calendar';
+  if (n.entity === 'meeting_poll') return 'calendar';
+  if (n.type === 'lcp_event_updated' || n.type === 'lcp_event_deleted') return 'lcp';
   if (n.type === 'new_contact') return 'partnerships';
   if (n.type === 'handoff') return n.entity === 'resident_service' ? 'resident-services' : 'partnerships';
   return 'tasks';
@@ -73,6 +83,9 @@ export function NotificationBell({ onNavigate, currentUserId }: { onNavigate: (v
     } else if (n.entity === 'calendar_event' && n.entity_id) {
       sessionStorage.setItem('sparrow.pendingEventOpen', n.entity_id);
       window.dispatchEvent(new CustomEvent('sparrow:openEvent', { detail: n.entity_id }));
+    } else if (n.entity === 'meeting_poll' && n.entity_id) {
+      sessionStorage.setItem('sparrow.pendingPollOpen', n.entity_id);
+      window.dispatchEvent(new CustomEvent('sparrow:openPoll', { detail: n.entity_id }));
     }
     onNavigate(viewForNotification(n));
     if (!n.read) {
