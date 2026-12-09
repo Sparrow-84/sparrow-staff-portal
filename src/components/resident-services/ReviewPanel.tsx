@@ -9,19 +9,9 @@ import {
   type ServiceReview,
 } from '@/lib/resident-services';
 import { StillCorrectButton } from './Freshness';
-import { OrgContacts } from '../partnerships/OrgContacts';
-import { OrgAddresses } from '../partnerships/OrgAddresses';
+import { OrgInfoBox } from './OrgInfoBox';
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-
-function Row({ label, value }: { label: string; value: string | null }) {
-  return (
-    <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-2 text-sm">
-      <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{label}</span>
-      <span className={value ? 'select-text whitespace-pre-line text-sparrow-ink dark:text-sparrow-dark-ink' : 'text-sparrow-gray/60 dark:text-sparrow-dark-gray/60'}>{value || '—'}</span>
-    </div>
-  );
-}
 
 /** One organization sent over from the Directory. The reviewer reads what Partnerships
  *  already has, adds the programs residents can use (saved as waiting for review), then
@@ -119,11 +109,11 @@ export function ReviewPanel({
       <div className="space-y-5">
         {added ? (
           <p className="rounded-xl bg-sparrow-green/10 dark:bg-sparrow-dark-surface2 px-3 py-2.5 text-sm">
-            Add each program residents can use. They go straight onto the Assistance Programs list. Partnerships has been told about this organization.
+            Partnerships has been told about this organization.
           </p>
         ) : (
           <p className="rounded-xl bg-amber-50 dark:bg-amber-500/10 px-3 py-2.5 text-sm text-amber-900 dark:text-amber-200">
-            Partnerships sent this over from the Directory. Read what we have below, check it with them, add the programs residents can use, then click <strong>Reviewed — this is correct</strong>.
+            Partnerships sent this over from the Directory.
           </p>
         )}
 
@@ -163,25 +153,11 @@ export function ReviewPanel({
           )}
         </section>
 
-        {/* Everything Partnerships already has */}
+        {/* The organization's Directory record: one Edit, one Save. "Where it came from" is
+            context for reviewing only, so it shows here and nowhere after review. */}
         {partner && (
           <section className="space-y-3 rounded-xl bg-sparrow-green/5 dark:bg-sparrow-dark-surface2 p-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-sparrow-green dark:text-sparrow-dark-green">What we already have · from the Directory</p>
-            <Row label="Where it came from" value={partner.source} />
-            <Row label="Phone" value={partner.phone} />
-            <Row label="Email" value={partner.email} />
-            <OrgAddresses partnerId={partner.id} onChanged={onChanged} fallback={<Row label="Address" value={partner.address} />} />
-            <Row label="Website" value={partner.website} />
-            <OrgContacts partnerId={partner.id} onChanged={onChanged} />
-            <div className="space-y-1">
-              <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Notes</span>
-              <p className={partner.notes
-                ? 'select-text whitespace-pre-line rounded-lg bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm'
-                : 'text-sm text-sparrow-gray/60 dark:text-sparrow-dark-gray/60'}
-              >
-                {partner.notes || '—'}
-              </p>
-            </div>
+            <OrgInfoBox partner={partner} showSource onChanged={onChanged} />
             <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
               Phone numbers here may be an office line, not the number residents call. Put the number residents should call on each program.
             </p>

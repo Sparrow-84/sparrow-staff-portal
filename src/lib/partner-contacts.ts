@@ -30,10 +30,16 @@ export async function fetchPartnerContacts(partnerId: string): Promise<{ contact
   return { contacts: (data ?? []) as PartnerContact[], available: true };
 }
 
-export async function addPartnerContact(partnerId: string, input: PartnerContactInput, makePrimary: boolean): Promise<void> {
+/** Returns the new contact's id. */
+export async function addPartnerContact(partnerId: string, input: PartnerContactInput, makePrimary: boolean): Promise<string> {
   if (makePrimary) await clearPrimary(partnerId);
-  const { error } = await supabase.from('partner_contacts').insert({ partner_id: partnerId, ...input, is_primary: makePrimary });
+  const { data, error } = await supabase
+    .from('partner_contacts')
+    .insert({ partner_id: partnerId, ...input, is_primary: makePrimary })
+    .select('id')
+    .single();
   if (error) throw new Error(error.message);
+  return (data as { id: string }).id;
 }
 
 export async function updatePartnerContactRow(id: string, input: PartnerContactInput): Promise<void> {

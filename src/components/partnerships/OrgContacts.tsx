@@ -157,10 +157,10 @@ export function OrgContacts({ partnerId, onChanged, shared = false }: {
                 {c.name}
                 {c.role && <span className="font-normal text-sparrow-gray dark:text-sparrow-dark-gray">, {c.role}</span>}
               </p>
-              <p className="select-text text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+              <p className="select-text [overflow-wrap:anywhere] text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
                 {[c.phone, c.email].filter(Boolean).join(' · ') || 'No phone or email yet'}
               </p>
-              {c.notes && <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{c.notes}</p>}
+              {c.notes && <p className="[overflow-wrap:anywhere] text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{c.notes}</p>}
               {goToFor.get(c.id) && (
                 <p className="text-xs text-sparrow-green dark:text-sparrow-dark-green">Go-to for: {goToFor.get(c.id)!.join(', ')}</p>
               )}

@@ -70,7 +70,7 @@ export function OrgAddresses({
         >
           <span className="min-w-0">
             <span className="block font-medium">{a.label}</span>
-            <span className="block select-text text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{addressLine(a)}</span>
+            <span className="block select-text [overflow-wrap:anywhere] text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{addressLine(a)}</span>
           </span>
           <button type="button" onClick={() => { setEditingId(a.id); setAdding(false); }} className="shrink-0 text-xs text-sparrow-gray dark:text-sparrow-dark-gray hover:text-sparrow-green hover:underline">
             Edit

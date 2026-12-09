@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRequiredFields } from '@/hooks/useRequiredFields';
 import { localDate } from '@/lib/date';
 import type { Profile } from '@/lib/types';
 import { deletePartner, deleteTouchpoint, fetchDonations, fetchTouchpoints, logTouchpoint, mergePartners, updatePartner, updateTouchpoint } from '@/lib/partnerships';
 import { syncPrayerVolunteersFromDirectory } from '@/lib/prayer';
+import { NotesConflict } from './NotesConflict';
+import { saveNotesIfUnchanged } from '@/lib/partner-notes';
 import {
   DONOR_TIER,
   MOU_STATUS,
@@ -137,6 +139,30 @@ export function PartnerDetailPanel({
   const [rsReview, setRsReview] = useState<{ review: ServiceReview | null; available: boolean }>({ review: null, available: false });
   const [sendingToRs, setSendingToRs] = useState(false);
   const [sendRsError, setSendRsError] = useState<string | null>(null);
+  // Notes are edited by Resident Services too (decided 2026-12-08). A save first checks
+  // nobody else changed them since this box loaded them (saveNotesIfUnchanged); if someone
+  // did, nothing is saved and NotesConflict asks what to do.
+  const [notesDraft, setNotesDraft] = useState(partner?.notes ?? '');
+  const [notesBase, setNotesBase] = useState<string | null>(partner?.notes ?? null);
+  const [notesConflict, setNotesConflict] = useState<{ theirs: string | null; mine: string } | null>(null);
+  const [notesBusy, setNotesBusy] = useState(false);
+  const [notesError, setNotesError] = useState<string | null>(null);
+  const notesFocused = useRef(false);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
+  // A different record: start fresh.
+  useEffect(() => {
+    notesFocused.current = false;
+    setNotesConflict(null);
+    setNotesError(null);
+    setNotesDraft(partner?.notes ?? '');
+    setNotesBase(partner?.notes ?? null);
+  }, [partner?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Saved notes changed (a reload): show them, but never under someone typing or deciding.
+  useEffect(() => {
+    if (notesFocused.current || notesConflict) return;
+    setNotesDraft(partner?.notes ?? '');
+    setNotesBase(partner?.notes ?? null);
+  }, [partner?.notes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { fieldClass: logFieldClass, fieldError: logFieldError, clear: clearLogField, validate: validateLog } = useRequiredFields([
     { key: 'pdp-occurred-on', label: 'Date', valid: !!occurredOn },
@@ -209,6 +235,23 @@ export function PartnerDetailPanel({
   // An organization in the Resident Services room (a program there, or waiting in To review):
   // the sections Resident Services staff also see get a "Shared with Resident Services" tag.
   const sharedWithRs = !isPersonRecord(partner) && (services.length > 0 || !!rsReview.review);
+
+  async function saveNotes(next: string | null, force = false) {
+    if (!partner) return;
+    setNotesBusy(true);
+    setNotesError(null);
+    try {
+      const res = await saveNotesIfUnchanged(partner.id, notesBase, next, force);
+      if (!res.saved) { setNotesConflict({ theirs: res.theirs, mine: next ?? '' }); return; }
+      setNotesConflict(null);
+      setNotesBase(next);
+      onChanged();
+    } catch (e) {
+      setNotesError(e instanceof Error ? e.message : 'Could not save the notes.');
+    } finally {
+      setNotesBusy(false);
+    }
+  }
 
   async function patch(p: Parameters<typeof updatePartner>[1]) {
     if (!partner) return;
@@ -733,15 +776,44 @@ export function PartnerDetailPanel({
         <section>
           <span className="field-label">Notes <SharedWithRs show={sharedWithRs} className="ml-1.5" /></span>
           <textarea
-            defaultValue={partner.notes ?? ''}
-            onBlur={(e) => {
-              const v = e.target.value.trim() || null;
-              if (v !== (partner.notes ?? null)) void patch({ notes: v });
+            ref={notesRef}
+            value={notesDraft}
+            onChange={(e) => setNotesDraft(e.target.value)}
+            onFocus={() => { notesFocused.current = true; }}
+            onBlur={() => {
+              notesFocused.current = false;
+              const v = notesDraft.trim() || null;
+              if (!notesConflict && v !== (notesBase?.trim() || null)) void saveNotes(v);
             }}
+            disabled={!!notesConflict}
             rows={3}
             placeholder="Context, commitments, history…"
             className="field-input"
           />
+          {notesError && <p className="mt-1 text-xs text-priority-p1">{notesError}</p>}
+          {notesConflict && (
+            <div className="mt-1.5">
+              <NotesConflict
+                theirs={notesConflict.theirs}
+                mine={notesConflict.mine}
+                busy={notesBusy}
+                onKeepTheirs={() => {
+                  setNotesDraft(notesConflict.theirs ?? '');
+                  setNotesBase(notesConflict.theirs);
+                  setNotesConflict(null);
+                  onChanged();
+                }}
+                onUseMine={() => void saveNotes(notesConflict.mine.trim() || null, true)}
+                onCombine={() => {
+                  // Both go in the box; clicking away saves the merged text as usual.
+                  setNotesDraft([notesConflict.theirs?.trim(), notesConflict.mine.trim()].filter(Boolean).join('\n\n'));
+                  setNotesBase(notesConflict.theirs);
+                  setNotesConflict(null);
+                  setTimeout(() => notesRef.current?.focus(), 0);
+                }}
+              />
+            </div>
+          )}
         </section>
 
         {/* ── Newsletter — every partner type, not just donors. TSM subscription is a

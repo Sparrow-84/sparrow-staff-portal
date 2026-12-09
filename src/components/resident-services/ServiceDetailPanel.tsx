@@ -13,15 +13,13 @@ import {
   publishService,
   restoreService,
   unpublishService,
-  updatePartnerContact,
   programAddresses,
   type ResidentService,
 } from '@/lib/resident-services';
-import { OrgAddresses } from '../partnerships/OrgAddresses';
 import { FreshnessStamp, StillCorrectButton } from './Freshness';
-import { OrgContacts } from '../partnerships/OrgContacts';
 import { fetchPartnerContacts, type PartnerContact } from '@/lib/partner-contacts';
 import { DirectoryCheckins } from './DirectoryCheckins';
+import { OrgInfoBox } from './OrgInfoBox';
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -29,26 +27,7 @@ function Row({ label, value }: { label: string; value: string | null }) {
   return (
     <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-2 text-sm">
       <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{label}</span>
-      <span className={value ? 'whitespace-pre-line text-sparrow-ink dark:text-sparrow-dark-ink' : 'text-sparrow-gray/60 dark:text-sparrow-dark-gray/60'}>{value || '—'}</span>
-    </div>
-  );
-}
-
-/** Saves on blur -- for the Directory-record fields shown inside a service. */
-function BlurField({ id, label, value, placeholder, onSave }: { id: string; label: string; value: string; placeholder?: string; onSave: (v: string) => Promise<void> }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  return (
-    <div>
-      <label className="field-label" htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        className="field-input"
-        value={draft}
-        placeholder={placeholder}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => { if (draft.trim() !== value) void onSave(draft.trim()); }}
-      />
+      <span className={value ? 'whitespace-pre-line [overflow-wrap:anywhere] text-sparrow-ink dark:text-sparrow-dark-ink' : 'text-sparrow-gray/60 dark:text-sparrow-dark-gray/60'}>{value || '—'}</span>
     </div>
   );
 }
@@ -76,8 +55,6 @@ export function ServiceDetailPanel({
   onChanged: () => void;
 }) {
   const [goTo, setGoTo] = useState<PartnerContact | null>(null);
-  const [officeElsewhere, setOfficeElsewhere] = useState(false);
-  const [confirmClearOffice, setConfirmClearOffice] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,8 +65,6 @@ export function ServiceDetailPanel({
     if (!open || !service) return;
     setConfirmRemove(false);
     setError(null);
-    setOfficeElsewhere(!!service.partner?.address);
-    setConfirmClearOffice(false);
     setGoTo(null);
     if (service.partner_id && service.go_to_contact_id) {
       void fetchPartnerContacts(service.partner_id).then((res) => setGoTo(res.contacts.find((c) => c.id === service.go_to_contact_id) ?? null));
@@ -214,45 +189,8 @@ export function ServiceDetailPanel({
 
           {partner ? (
             <div className="space-y-3 rounded-xl bg-sparrow-green/5 dark:bg-sparrow-dark-surface2 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-sparrow-green dark:text-sparrow-dark-green">From the Directory record · {partner.name}</p>
-              {/* Each person's own phone/email lives on their contact, separate from the help line people call. */}
-              <OrgContacts partnerId={partner.id} onChanged={onChanged} />
-              <OrgAddresses
-                partnerId={partner.id}
-                onChanged={onChanged}
-                fallback={<>
-              <label className="flex items-start gap-2 text-xs">
-                <input type="checkbox" checked={officeElsewhere} onChange={(e) => {
-                  // Unticking means the office is where people go, so the saved office
-                  // address goes too (it lives on the Directory record, so ask first).
-                  if (!e.target.checked && partner.address) { setConfirmClearOffice(true); return; }
-                  setOfficeElsewhere(e.target.checked);
-                }} className="mt-0.5 h-3.5 w-3.5 accent-sparrow-green" />
-                Their office is somewhere else (not where people go for help)
-              </label>
-              {confirmClearOffice && (
-                <div className="space-y-2 rounded-lg bg-white dark:bg-sparrow-dark-surface p-2.5 text-xs">
-                  <p>Remove the office address? It's also removed from the Directory record in Partnerships.</p>
-                  <div className="flex gap-2">
-                    <button onClick={() => setConfirmClearOffice(false)} className="btn-ghost px-2.5 py-1 text-xs">Keep it</button>
-                    <button
-                      onClick={() => void run(async () => {
-                        await updatePartnerContact(partner.id, { address: null });
-                        setConfirmClearOffice(false);
-                        setOfficeElsewhere(false);
-                      })}
-                      className="btn-secondary px-2.5 py-1 text-xs"
-                    >
-                      Remove it
-                    </button>
-                  </div>
-                </div>
-              )}
-              {officeElsewhere && (
-                <BlurField id="rs-office" label="Office / mailing address" value={partner.address ?? ''} onSave={(v) => run(() => updatePartnerContact(partner.id, { address: v || null }))} />
-              )}
-                </>}
-              />
+              {/* The organization's Directory record: one Edit, one Save (same box as "To review"). */}
+              <OrgInfoBox partner={partner} title={`Organization info · ${partner.name}`} readOnly={archived} onChanged={onChanged} />
               <div className="flex flex-wrap items-center gap-2">
                 <FreshnessStamp checkedAt={partner.info_checked_at} checkedBy={partner.info_checked_by} how={partner.info_checked_how} nameFor={nameFor} />
                 <StillCorrectButton onConfirm={(how) => run(() => markPartnerInfoChecked(partner.id, how, currentUserId))} />
@@ -260,8 +198,7 @@ export function ServiceDetailPanel({
               <Row label="MOU" value={`${partner.mou_status ? MOU_STATUS[partner.mou_status] : 'Not set'}${isPartnershipsStaff ? '' : '  (Partnerships staff edit this)'}`} />
               {/* Shared from the Directory record (decided 2026-11-13): so nobody calls the
                   organization to ask what Partnerships already knows. Giving history etc.
-                  isn't built in here (not hidden, just not needed). */}
-              <Row label="Notes" value={partner.notes} />
+                  isn't built in here (not hidden, just not needed). Notes are in the box above. */}
               {(partner.sparrow_provides || (partner.partner_provides_tags ?? []).length > 0) && (
                 <>
                   <Row label="What Sparrow provides" value={partner.sparrow_provides} />

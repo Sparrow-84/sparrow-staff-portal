@@ -46,6 +46,7 @@ export interface ServicePartner {
   contact_name: string | null;
   role: string | null;
   phone: string | null;
+  email: string | null;
   address: string | null;
   website: string | null;
   mou_status: 'not_needed' | 'needed' | 'on_file' | null;
@@ -131,7 +132,7 @@ export interface ServiceReview {
   } | null;
 }
 
-const SELECT = '*, partner:partners(id, name, contact_name, role, phone, address, website, mou_status, owner_id, notes, sparrow_provides, partner_provides_tags, info_checked_at, info_checked_by, info_checked_how)';
+const SELECT = '*, partner:partners(id, name, contact_name, role, phone, email, address, website, mou_status, owner_id, notes, sparrow_provides, partner_provides_tags, info_checked_at, info_checked_by, info_checked_how)';
 // With where people go (migration 0224). Each fetch tries this first and falls back to SELECT
 // before 0224 runs, so the room keeps working.
 const SELECT_WITH_LOCATIONS = `${SELECT}, locations:resident_service_locations(address:organization_addresses(id, partner_id, label, street, city, is_private))`;
@@ -496,6 +497,19 @@ export async function fetchUpcomingCheckins(partnerId: string): Promise<{ id: st
     .order('due_date', { ascending: true, nullsFirst: false });
   if (error) return [];
   return (data ?? []) as { id: string; label: string; due_date: string | null }[];
+}
+
+/** The Directory-record fields Resident Services can edit from its own panels (allowed by
+ *  0206's partners_update_resident_services policy). Changes the shared Directory record.
+ *  Notes save through saveNotesIfUnchanged (partner-notes.ts) instead. */
+export type DirectoryEditable = 'phone' | 'email' | 'website';
+
+export async function updateDirectoryFields(partnerId: string, patch: Partial<Record<DirectoryEditable, string | null>>): Promise<void> {
+  if (Object.keys(patch).length === 0) return;
+  // .select() so a save the database quietly refuses (no matching row) shows as an error.
+  const { data, error } = await supabase.from('partners').update(patch).eq('id', partnerId).select('id');
+  if (error) throw new Error(error.message);
+  if (!data || data.length === 0) throw new Error("Couldn't save: you may not have access to edit this Directory record.");
 }
 
 export async function updatePartnerContact(
