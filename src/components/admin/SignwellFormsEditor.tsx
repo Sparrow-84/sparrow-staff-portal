@@ -21,7 +21,7 @@ const EMPTY: FormInput = {
 };
 
 /**
- * Operations → SignWell Forms (admins only). Admin-only list of every form (Showing and Hidden)
+ * Operations → SignWell Forms (anyone with Operations access). List of every form (Showing and Hidden)
  * with add / edit / delete. Staff see Showing forms in each room's Forms panel and
  * in Documents → SignWell forms.
  */
