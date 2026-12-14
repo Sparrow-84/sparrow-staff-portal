@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { RoomSopsButton } from '@/components/documents/RoomSops';
+import { RoomFormsButton } from '@/components/documents/SignwellForms';
 import { fetchProfiles } from '@/lib/data';
 import type { Profile } from '@/lib/types';
 import { fetchActiveChecklists, fetchAllReviews, fetchAllTouchpoints, fetchOpenIssues } from '@/lib/ops';
@@ -10,6 +11,21 @@ import { StaffMemberPanel } from './StaffMemberPanel';
 import { InventoryRoom } from '@/components/inventory/InventoryRoom';
 import { DeptCalendar } from '@/components/calendar/DeptCalendar';
 import { GrantsRoom } from './GrantsRoom';
+import { OnboardingEditor } from '@/components/admin/OnboardingEditor';
+import { DocumentsEditor } from '@/components/admin/DocumentsEditor';
+import { SignwellFormsEditor } from '@/components/admin/SignwellFormsEditor';
+
+type OpsTab = 'staff' | 'inventory' | 'calendar' | 'grants' | 'onboarding' | 'documents' | 'signwell';
+
+const OPS_TAB_LABELS: Record<OpsTab, string> = {
+  calendar: 'Calendar',
+  grants: 'Grants',
+  inventory: 'Inventory',
+  staff: 'Staff',
+  onboarding: 'Onboarding Checklist',
+  documents: 'Documents',
+  signwell: 'SignWell Forms',
+};
 
 const OPS_TOUR_STEPS: TourStep[] = [
   {
@@ -55,7 +71,10 @@ export function OperationsRoom() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [opsTab, setOpsTab] = useState<'staff' | 'inventory' | 'calendar' | 'grants'>('calendar');
+  const [opsTab, setOpsTab] = useState<OpsTab>('calendar');
+  // Setup tabs (moved here from Staff Admin) stay admin-only, as they were there.
+  const isAdmin = profile?.role === 'admin';
+  const tabs: OpsTab[] = ['calendar', 'grants', 'inventory', 'staff', ...(isAdmin ? (['onboarding', 'documents', 'signwell'] as OpsTab[]) : [])];
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
 
@@ -124,20 +143,23 @@ export function OperationsRoom() {
           <h1 className="font-serif text-2xl font-semibold">Operations</h1>
           <p className="mt-1 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">Staff management · {staff.length} people</p>
         </div>
-        <RoomSopsButton room="operations" />
+        <div className="flex items-center gap-2">
+          <RoomSopsButton room="operations" />
+          <RoomFormsButton room="operations" />
+        </div>
       </div>
 
       {/* Tabs */}
-      <div className="mt-6 inline-flex rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-1 text-sm">
-        {(['calendar', 'grants', 'inventory', 'staff'] as const).map((t) => (
+      <div className="mt-6 inline-flex flex-wrap rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-1 text-sm">
+        {tabs.map((t) => (
           <button
             key={t}
             onClick={() => setOpsTab(t)}
-            className={`rounded-lg px-3 py-1.5 font-medium capitalize transition ${
+            className={`rounded-lg px-3 py-1.5 font-medium transition ${
               opsTab === t ? 'bg-sparrow-green text-white' : 'text-sparrow-gray dark:text-sparrow-dark-gray hover:text-sparrow-ink dark:hover:text-sparrow-dark-ink'
             }`}
           >
-            {t === 'staff' ? 'Staff' : t === 'inventory' ? 'Inventory' : t === 'calendar' ? 'Calendar' : 'Grants'}
+            {OPS_TAB_LABELS[t]}
           </button>
         ))}
       </div>
@@ -153,6 +175,18 @@ export function OperationsRoom() {
       ) : opsTab === 'grants' ? (
         <div className="mt-6">
           <GrantsRoom />
+        </div>
+      ) : opsTab === 'onboarding' && isAdmin ? (
+        <div className="mt-6">
+          <OnboardingEditor />
+        </div>
+      ) : opsTab === 'documents' && isAdmin ? (
+        <div className="mt-6">
+          <DocumentsEditor />
+        </div>
+      ) : opsTab === 'signwell' && isAdmin ? (
+        <div className="mt-6">
+          <SignwellFormsEditor />
         </div>
       ) : null}
 

@@ -20,6 +20,7 @@ import { OperationsRoom } from './ops/OperationsRoom';
 import { StaffAdmin } from './admin/StaffAdmin';
 import { OnboardingView } from './onboarding/OnboardingView';
 import { DocumentsRoom } from './documents/DocumentsRoom';
+import { OPEN_FORMS_LIBRARY_EVENT } from './documents/SignwellForms';
 import { TeamView } from '@/pages/TeamView';
 import { ValuesFooter } from './ValuesFooter';
 import { StoriesRoom } from './stories/StoriesRoom';
@@ -31,6 +32,14 @@ export function AppShell() {
   const [navOpen, setNavOpen] = useState(false);
   const [chatPanelOpen, setChatPanelOpen] = useState(false);
   const [hasOnboarding, setHasOnboarding] = useState(false);
+  // Bumped by a room's Forms panel ("See every Sparrow form") to open Documents on its forms tab.
+  const [formsLibraryOpenCount, setFormsLibraryOpenCount] = useState(0);
+
+  useEffect(() => {
+    const open = () => { setFormsLibraryOpenCount((n) => n + 1); setView('documents'); };
+    window.addEventListener(OPEN_FORMS_LIBRARY_EVENT, open);
+    return () => window.removeEventListener(OPEN_FORMS_LIBRARY_EVENT, open);
+  }, []);
 
   useEffect(() => {
     fetchMyOnboardingChecklist()
@@ -56,6 +65,7 @@ export function AppShell() {
       setChatPanelOpen((prev) => !prev);
       return;
     }
+    if (v === 'documents') setFormsLibraryOpenCount(0); // the sidebar opens Documents on its first tab
     setView(v);
   }
 
@@ -98,7 +108,9 @@ export function AppShell() {
             {view === 'partnerships' && <PartnershipsRoom />}
             {view === 'resident-services' && hasResidentServicesAccess(profile, isAdmin, partnershipsAccess) && <ResidentServicesRoom />}
             {view === 'operations' && <OperationsRoom />}
-            {view === 'documents' && <DocumentsRoom />}
+            {view === 'documents' && (
+              <DocumentsRoom key={formsLibraryOpenCount} initialTab={formsLibraryOpenCount > 0 ? 'forms' : 'documents'} />
+            )}
             {view === 'team' && <TeamView />}
             {view === 'staff' && <StaffAdmin />}
             {view === 'stories' && <StoriesRoom />}

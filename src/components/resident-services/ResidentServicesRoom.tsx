@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { RoomSopsButton } from '@/components/documents/RoomSops';
+import { RoomFormsButton } from '@/components/documents/SignwellForms';
 import { fetchProfiles } from '@/lib/data';
 import { fetchPartners } from '@/lib/partnerships';
 import type { Partner } from '@/lib/partnerships-types';
@@ -198,6 +199,7 @@ export function ResidentServicesRoom() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <RoomSopsButton room="resident-services" />
+          <RoomFormsButton room="resident-services" />
           {tab === 'services' && (
             <>
               <button onClick={() => setAddOrgMode('room')} className="btn-secondary" disabled={missing}>

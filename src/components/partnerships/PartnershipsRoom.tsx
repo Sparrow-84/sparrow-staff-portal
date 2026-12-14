@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { RoomSopsButton } from '@/components/documents/RoomSops';
+import { RoomFormsButton } from '@/components/documents/SignwellForms';
 import { fetchProfiles } from '@/lib/data';
 import type { Profile } from '@/lib/types';
 import { fetchArchivedPartners, fetchDonorStats, fetchPartners, syncDueTouchpointTasks, syncLapsedDonorTiers } from '@/lib/partnerships';
@@ -319,6 +320,7 @@ export function PartnershipsRoom() {
             ?
           </button>
           <RoomSopsButton room="partnerships" />
+          <RoomFormsButton room="partnerships" />
           <button onClick={() => setAddOpen(true)} className="btn-primary">
             + Add partner
           </button>

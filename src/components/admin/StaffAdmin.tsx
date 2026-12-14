@@ -3,11 +3,9 @@ import { useAuth } from '@/auth/AuthContext';
 import { deleteStaff, fetchAllStaff, updateStaff } from '@/lib/admin';
 import { ROLES, departmentLabel, type Profile } from '@/lib/types';
 import { StaffPanel } from './StaffPanel';
-import { OnboardingEditor } from './OnboardingEditor';
-import { DocumentsEditor } from './DocumentsEditor';
 import { LcpPortalAdmin } from './LcpPortalAdmin';
 
-type AdminTab = 'roster' | 'onboarding' | 'documents' | 'lcp-portal';
+type AdminTab = 'roster' | 'lcp-portal';
 
 const roleLabel = (r: string) => ROLES.find((x) => x.value === r)?.label ?? r;
 
@@ -84,7 +82,7 @@ They'll be signed out and won't be able to sign in. Their past messages, tasks a
 
       {/* Tab bar */}
       <div className="mt-4 flex gap-1 rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-1 text-sm">
-        {(['roster', 'onboarding', 'documents', 'lcp-portal'] as AdminTab[]).map((t) => (
+        {(['roster', 'lcp-portal'] as AdminTab[]).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -92,7 +90,7 @@ They'll be signed out and won't be able to sign in. Their past messages, tasks a
               tab === t ? 'bg-white dark:bg-sparrow-dark-surface text-sparrow-green dark:text-sparrow-dark-green shadow-sm' : 'text-sparrow-gray dark:text-sparrow-dark-gray hover:text-sparrow-ink dark:hover:text-sparrow-dark-ink'
             }`}
           >
-            {t === 'onboarding' ? 'Onboarding Checklist' : t === 'documents' ? 'Documents' : t === 'lcp-portal' ? 'LCP Portal' : 'Roster'}
+            {t === 'lcp-portal' ? 'LCP Portal' : 'Roster'}
           </button>
         ))}
       </div>
@@ -100,14 +98,6 @@ They'll be signed out and won't be able to sign in. Their past messages, tasks a
       {tab === 'lcp-portal' ? (
         <div className="mt-6">
           <LcpPortalAdmin />
-        </div>
-      ) : tab === 'onboarding' ? (
-        <div className="mt-6">
-          <OnboardingEditor />
-        </div>
-      ) : tab === 'documents' ? (
-        <div className="mt-6">
-          <DocumentsEditor />
         </div>
       ) : (
         <div className="mt-6 space-y-3">

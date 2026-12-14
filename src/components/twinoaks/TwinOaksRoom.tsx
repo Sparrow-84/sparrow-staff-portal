@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { RoomSopsButton } from '@/components/documents/RoomSops';
+import { RoomFormsButton } from '@/components/documents/SignwellForms';
 import { fetchProfiles } from '@/lib/data';
 import { fetchAllNotices, fetchSpaces, fetchTenants, fetchWorkOrders, type WorkOrderWithAssignee } from '@/lib/housing';
 import { fetchOpenLcpMoveInRequests, fetchOpenLcpMoveOutRequests } from '@/lib/lcp';
@@ -204,6 +205,7 @@ export function TwinOaksRoom() {
         </div>
         <div className="flex items-center gap-2">
           <RoomSopsButton room="twin-oaks" />
+          <RoomFormsButton room="twin-oaks" />
           {tab === 'workorders' && canManage && (
             <button onClick={() => newWorkOrder(null)} className="btn-primary">
               + New work order

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { RoomSopsButton } from '@/components/documents/RoomSops';
+import { RoomFormsButton } from '@/components/documents/SignwellForms';
 import { fetchProfiles } from '@/lib/data';
 import {
   getLayer2Consents,
@@ -128,6 +129,7 @@ export function StoriesRoom() {
           </p>
         </div>
         <RoomSopsButton room="stories" />
+        <RoomFormsButton room="stories" />
       </div>
 
       {/* Tab bar */}

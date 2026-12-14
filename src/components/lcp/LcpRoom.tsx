@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchIntakeAttention, fetchIntakePackets, type IntakeDocument, type IntakePacket } from '@/lib/lcpIntake';
 import { useAuth } from '@/auth/AuthContext';
 import { RoomSopsButton } from '@/components/documents/RoomSops';
+import { RoomFormsButton } from '@/components/documents/SignwellForms';
 import {
   acknowledgeHousingSavingsAnnouncement,
   fetchAllAttendanceWithSessionDate,
@@ -332,6 +333,7 @@ export function LcpRoom() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <RoomSopsButton room="lcp" />
+          <RoomFormsButton room="lcp" />
           {tab === 'families' && familiesView === 'active' && (
             <button onClick={() => setAddOpen(true)} className="btn-primary shrink-0">
               + Add family

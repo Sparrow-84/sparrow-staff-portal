@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchOrgDocuments } from '@/lib/documents';
 import type { OrgDocument } from '@/lib/documents-types';
 import { TabHelpModal } from '@/components/TabHelpModal';
+import { FormsLibrary } from './SignwellForms';
 
 const RESOURCE_HELP_SECTIONS = [
   {
@@ -24,7 +25,8 @@ const RESOURCE_HELP_SECTIONS = [
   },
 ];
 
-export function DocumentsRoom() {
+export function DocumentsRoom({ initialTab = 'documents' }: { initialTab?: 'documents' | 'forms' }) {
+  const [tab, setTab] = useState<'documents' | 'forms'>(initialTab);
   const [docs, setDocs] = useState<OrgDocument[]>([]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -68,7 +70,7 @@ export function DocumentsRoom() {
         <div>
           <h1 className="font-serif text-2xl font-semibold">Resource Library</h1>
           <p className="mt-1 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">
-            Reference documents for Sparrow staff. Come back here any time you need to look something up.
+            Reference documents and SignWell forms for Sparrow staff. Come back here any time you need to look something up.
           </p>
         </div>
         <button
@@ -81,7 +83,23 @@ export function DocumentsRoom() {
         </button>
       </div>
 
-      {docs.length === 0 ? (
+      <div className="-mt-4 mb-6 flex gap-1 rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-1 text-sm">
+        {([['documents', 'Documents'], ['forms', 'SignWell forms']] as const).map(([t, label]) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`rounded-lg px-4 py-1.5 font-medium transition ${
+              tab === t ? 'bg-white dark:bg-sparrow-dark-surface text-sparrow-green dark:text-sparrow-dark-green shadow-sm' : 'text-sparrow-gray dark:text-sparrow-dark-gray hover:text-sparrow-ink dark:hover:text-sparrow-dark-ink'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'forms' ? (
+        <FormsLibrary />
+      ) : docs.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-8 py-12 text-center">
           <p className="font-medium text-sparrow-ink dark:text-sparrow-dark-ink">Documents coming soon</p>
           <p className="mt-1 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">
