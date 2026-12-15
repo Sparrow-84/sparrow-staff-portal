@@ -358,7 +358,7 @@ export function FamilyDetailPanel({
 }
 
 // Read-only summary of the Stories & Media room's Photo & Media Release record
-// for this family's adult -- Shelly's ask (see inbound-message-triage-2026-10
+// for this family's adult -- the LCP Director's ask (see inbound-message-triage-2026-10
 // Batch 1 item 4): a central place to check each participant's photo/story
 // permissions without hunting through individual stories. Pulls from
 // fetch_family_consent_summary() (migration 0184) so it works for any

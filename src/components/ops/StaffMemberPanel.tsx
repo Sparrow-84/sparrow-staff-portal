@@ -274,7 +274,7 @@ function IssuesTab({
   return (
     <div className="space-y-3">
       <p className="rounded-lg bg-priority-p1/10 px-3 py-2 text-xs text-priority-p1">
-        Sensitive HR log — Andrew, Susanna, and Shelly only.
+        Sensitive HR log — only people with Operations access can see this.
       </p>
       <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder="Document a concern…" className="field-input" />
       <button onClick={add} disabled={busy || !body.trim()} className="btn-primary">

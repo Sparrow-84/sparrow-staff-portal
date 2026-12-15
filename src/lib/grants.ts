@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 import { dayToTimestamp, type Grant, type GrantContact, type GrantDocument, type GrantLink, type GrantNotification, type GrantNotificationCategory, type GrantUpdate } from './grants-types';
 
 // All reads/writes are gated by RLS to the ops tier (has_ops_access(): Andrew, Susanna,
-// Shelly). Notifications are append-only (insert + select only — see 0078_grants.sql).
+// Operations access). Notifications are append-only (insert + select only — see 0078_grants.sql).
 
 /** Fire-and-forget: ensures certification/deadline reminder tasks exist for anything
  * inside its owner's lead-time window, same pattern as calendar.ts's sync* helpers —

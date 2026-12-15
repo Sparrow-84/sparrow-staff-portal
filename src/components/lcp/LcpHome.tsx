@@ -199,11 +199,11 @@ export function LcpHome({
     setJustPrepped(null);
   }
 
-  // Takes Shelly straight to the family's own General Info tab -- that's
+  // Takes LCP staff straight to the family's own General Info tab -- that's
   // where Home Unit/move-in date actually live and can be fixed. Previously
   // this sent her to the Twin Oaks room instead (where the question came
   // from), which only shows a read-only request preview + a notes box --
-  // nowhere to actually act on it. Real bug, reported by Shelly 2026-10-14.
+  // nowhere to actually act on it. Real bug, reported by the LCP Director 2026-10-14.
   function respondToToc(request: LcpMoveInRequest) {
     onOpenFamily(request.family_id, 'general');
   }

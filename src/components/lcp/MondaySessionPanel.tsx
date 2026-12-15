@@ -129,7 +129,7 @@ export function MondaySessionPanel({
   const [bucketSaveError, setBucketSaveError] = useState<string | null>(null);
 
   // Visibility only -- "is this bucket wrapped up for tonight" -- never a
-  // lock. Lets Andrew/Audrey/Shelly see who's finished without asking.
+  // lock. Lets LCP staff see who's finished without asking.
   const [bucketStatus, setBucketStatusState] = useState<
     Record<MondayBucket, { completedBy: string | null; completedAt: string | null }>
   >({

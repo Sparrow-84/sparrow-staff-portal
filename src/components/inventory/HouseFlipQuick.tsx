@@ -238,7 +238,7 @@ export function FlipItemForm({
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
         rows={2}
-        placeholder="Notes — anything else (e.g. “came with the RV”, “Shelly thinks ~$400”)"
+        placeholder="Notes — anything else (e.g. “came with the RV”, “LCP staff think it’s worth ~$400”)"
         className={`${inputCls} resize-none`}
       />
 

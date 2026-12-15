@@ -1,6 +1,6 @@
 // Operations Room (System 2) — staff-management types.
 // Mirrors supabase/migrations/0012_operations.sql. Access tier (ops_access) = Andrew,
-// Susanna, Shelly; none of this is ever visible to the staff member it's about — except
+// Operations access; none of this is ever visible to the staff member it's about — except
 // a new hire seeing their own onboarding checklist.
 
 export type DocType = 'job_description' | 'review' | 'offer_letter' | 'onboarding' | 'offboarding' | 'other';

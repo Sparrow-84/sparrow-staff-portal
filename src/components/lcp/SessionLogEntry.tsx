@@ -479,7 +479,7 @@ export function SessionLogEntry({
       }
 
       if (sessionType === 'thursday_group') {
-        // Whether to actually advance is always Shelly's call, not automatic --
+        // Whether to actually advance is always the LCP Director's call, not automatic --
         // she may want another night on the same session either way, not just
         // at a unit boundary. Tonight's attendance/notes/homework/goals above
         // are already saved regardless of what she picks next. Shows the

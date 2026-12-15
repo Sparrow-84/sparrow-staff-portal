@@ -57,7 +57,7 @@ import type {
 } from './lcp-types';
 
 // All reads/writes below are gated by RLS. Staff functions require the LCP "full"
-// tier (Shelly, Audrey, Andrew); the participant app uses its own narrower client.
+// tier (LCP staff); the participant app uses its own narrower client.
 
 // ── Families ─────────────────────────────────────────────────────────
 /** `active` toggles between the day-to-day roster and families who've left/
@@ -246,7 +246,7 @@ export interface FamilyInput {
  * `display_name` is the household's last name/label (not an individual's name) —
  * the mother's own name lives on the household adult record created here too.
  * Onboarding start date isn't collected here — it's just this row's created_at,
- * i.e. today, the day Shelly is actually adding them.
+ * i.e. today, the day LCP staff actually add them.
  */
 export async function createFamily(input: FamilyInput): Promise<void> {
   const { data, error } = await supabase
@@ -376,7 +376,7 @@ export async function deleteProgramPosition(): Promise<void> {
 
 // The curriculum is group-paced: every active family advances together when
 // Thursday's session is filed, regardless of who actually attended that
-// night. Shelly can still move an individual family back manually via the
+// night. LCP staff can still move an individual family back manually via the
 // "Curriculum entry" unit picker on their detail panel — expected to be rare.
 export async function advanceAllFamiliesToSession(sessionNumber: number): Promise<void> {
   const { error } = await supabase
@@ -1431,7 +1431,7 @@ export async function redeemVouchersInPerson(familyId: string, staffUserId: stri
   await fulfillRedemption((data as { id: string }).id, familyId, 3, staffUserId);
 }
 
-// ── Curriculum admin (Shelly's editing workflow) ──────────────────────────────
+// ── Curriculum admin (the LCP Director's editing workflow) ──────────────────────────────
 
 /** Full phase → unit → session tree with all editable fields. */
 export async function fetchCurriculum(): Promise<CurriculumPhase[]> {
@@ -1694,7 +1694,7 @@ export async function uncompleteMilestone(familyId: string, milestoneId: number)
   if (error) throw new Error(error.message);
 }
 
-// ── Household — one adult (Shelly's intake), and children, per family ──────────
+// ── Household — one adult (LCP intake), and children, per family ──────────
 
 export async function fetchHouseholdAdult(familyId: string): Promise<HouseholdAdult | null> {
   const { data, error } = await supabase

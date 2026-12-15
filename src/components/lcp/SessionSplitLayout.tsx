@@ -64,7 +64,7 @@ export function SessionSplitLayout({
   // Monday only: lets "Pick a different room" correct lcp_program_position
   // directly (same effect as the Progress tab's "Set position manually"),
   // for when Monday Mentoring is showing a stale session in the moment,
-  // rather than sending Shelly off to a different screen to fix it.
+  // rather than sending LCP staff off to a different screen to fix it.
   // currentUnitId/currentSessionId are the live lcp_program_position values
   // (same ones the parent already has), used only to seed the picker's
   // starting selection -- not string-matched against mondayContent.

@@ -253,12 +253,12 @@ export function HouseFlipWorkflow({
           leaveBehinds={leaveBehinds}
           setLeaveBehinds={setLeaveBehinds}
           subLocs={subLocs}
-          onContinue={handleAdvanceToShellyReview}
+          onContinue={handleAdvanceToSupervisorReview}
           saving={saving}
         />
       )}
       {step === 'pending_shelly' && flip && (
-        <ShellyReviewScreen
+        <SupervisorReviewScreen
           flip={flip}
           checks={checks}
           leaveBehinds={leaveBehinds}
@@ -354,7 +354,7 @@ export function HouseFlipWorkflow({
     }
   }
 
-  async function handleAdvanceToShellyReview() {
+  async function handleAdvanceToSupervisorReview() {
     if (!flip) return;
     setSaving(true);
     setErr('');
@@ -892,9 +892,9 @@ function LeaveBehindScreen({
   );
 }
 
-// ── Shelly review ──────────────────────────────────────────────────────────
+// ── Supervisor review ──────────────────────────────────────────────────────────
 
-function ShellyReviewScreen({
+function SupervisorReviewScreen({
   checks,
   leaveBehinds,
   canApprove,

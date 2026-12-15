@@ -1,13 +1,13 @@
 import { currentConsentFor, isClearedToPublish, type StoryLayer2Consent, type StoryParticipant } from '@/lib/stories';
 
-// Central "check everyone at a glance" view -- Shelly's ask (inbound-message-
+// Central "check everyone at a glance" view -- the LCP Director's ask (inbound-message-
 // triage-2026-10 Batch 1 item 4): a single place to scan every participant's
 // photo/story permissions, active or past, rather than hunting through
 // individual stories. Reuses data StoriesRoom already fetches (participants +
 // consents) and the same currentConsentFor()/isClearedToPublish() helpers the
 // rest of this room already relies on -- no new fetch, no new business logic.
 // See also FamilyDetailPanel's Consent tab (migration 0184) for the per-family
-// version of this same idea, which Shelly reaches for more often day-to-day;
+// version of this same idea, which LCP staff reach for more often day-to-day;
 // this table is the companion "everyone at once" view.
 
 interface Props {

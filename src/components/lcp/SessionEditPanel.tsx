@@ -323,7 +323,7 @@ export function SessionEditPanel({
             <label className="field-label">
               HTML source{' '}
               <span className="font-normal text-sparrow-gray dark:text-sparrow-dark-gray">
-                (paste Shelly's raw HTML file source — exactly as she designed it, fonts and colors included; participants see it rendered as-is)
+                (paste the raw HTML file source — exactly as designed, fonts and colors included; participants see it rendered as-is)
               </span>
             </label>
             <textarea
@@ -457,7 +457,7 @@ export function SessionEditPanel({
             {mondayOpen && (
               <>
                 <p className="mb-3 mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-                  Read one-on-one with the participant who recently attended this session. Shelly's
+                  Read one-on-one with the participant who recently attended this session. The
                   fixed how-to-use instructions show automatically above this every Monday — only the
                   three fields below change week to week. Format it wherever you like (Claude, a
                   Google Doc) and paste it in — the formatting comes with it.

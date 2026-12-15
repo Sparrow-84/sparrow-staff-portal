@@ -1,6 +1,6 @@
 // Grant Prospects pipeline — leads before they're real grants. Mirrors
 // supabase/migrations/0137_grant_prospects.sql. Same ops_access gate as the rest of
-// the Grants module (Andrew, Susanna, Shelly).
+// the Grants module (Operations access).
 
 export type GrantProspectLabelKind = 'tier' | 'source';
 

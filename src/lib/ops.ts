@@ -15,7 +15,7 @@ import type {
 } from './ops-types';
 
 // All reads/writes are gated by RLS to the ops tier (has_ops_access(): Andrew, Susanna,
-// Shelly) — except a new hire's own onboarding checklist, which their own client can read.
+// Operations access) — except a new hire's own onboarding checklist, which their own client can read.
 
 // ── Notes ────────────────────────────────────────────────────────────
 export async function fetchNotes(staffId: string): Promise<StaffNote[]> {

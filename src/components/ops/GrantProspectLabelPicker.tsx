@@ -23,7 +23,7 @@ function swatchClass(color: string): string {
 }
 
 // Shared across everyone with Grants access — unlike task labels (personal per-user),
-// Tier/Source need to mean the same thing to Andrew, Susanna, and Shelly alike.
+// Tier/Source need to mean the same thing to everyone with Operations access alike.
 export function GrantProspectLabelPicker({ kind, kindDisplayName, value, currentUserId, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>('list');

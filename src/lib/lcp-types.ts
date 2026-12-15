@@ -580,7 +580,7 @@ export interface CurriculumSessionDetail {
   curriculum_notes_reviewed_at: string | null;
 }
 
-// Shelly's fixed instructions — identical for every Monday Mentoring session,
+// The LCP Director's fixed instructions — identical for every Monday Mentoring session,
 // shown once above that week's specific mentor content.
 export const MONDAY_GUIDE_INSTRUCTIONS = `This guide is for individual Monday mentoring conversations. Each session entry corresponds to one group session the participant has recently attended. It includes a brief context for you as mentor, the questions from her handout so you can follow up naturally, a space for your notes, and a Going Deeper section for when she is ready to go further than the group context allowed.
 

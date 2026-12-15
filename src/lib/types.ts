@@ -49,7 +49,7 @@ export interface Profile {
   lcp_curriculum_access: boolean;
   /** Full Partnerships Room access independent of department (admins + dept='partnerships' have it implicitly). */
   partnerships_access: boolean;
-  /** Operations Room / staff-management access (Andrew, Susanna, Shelly). */
+  /** Operations Room / staff-management access. */
   ops_access: boolean;
   /** Twin Oaks Room explicit access grant — beyond the implicit TOC dept + admin grant. */
   toc_access: boolean;
