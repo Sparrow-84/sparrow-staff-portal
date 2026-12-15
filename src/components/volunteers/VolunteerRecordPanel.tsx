@@ -45,7 +45,7 @@ const STATUS_CHIP: Record<string, string> = {
   screening: 'Screening',
   active: 'Active',
   ended: 'Ended',
-  declined: 'Not right now',
+  declined: 'Not cleared',
 };
 
 export function VolunteerRecordPanel({

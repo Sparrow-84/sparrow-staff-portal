@@ -1,6 +1,6 @@
 // A program's own Volunteers view (LCP Room, Twin Oaks Room, and the General /
 // Prayer sub-tabs in Partnerships). The program meets new volunteers, says Yes
-// (with the role) or Not right now, checks off its own steps, and marks people
+// (with the role) or Not cleared, checks off its own steps, and marks people
 // done. Everything goes through the volunteer_program_* RPCs, so a program only
 // ever sees its own volunteers and "Cleared" / "Being screened" — never check details.
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -148,7 +148,7 @@ function MeetCard({ v, roles, programLabel, onDone }: { v: ProgramVolunteer; rol
   const waited = v.sent_at ? -daysUntil(v.sent_at.slice(0, 10), localDate()) : 0;
 
   async function submit() {
-    if (!decision) return setErr('Choose Yes or Not right now.');
+    if (!decision) return setErr('Choose Yes or Not cleared.');
     if (decision === 'yes' && picked.length === 0) return setErr('Pick at least one role.');
     setBusy(true);
     setErr(null);
@@ -189,7 +189,7 @@ function MeetCard({ v, roles, programLabel, onDone }: { v: ProgramVolunteer; rol
                 aria-pressed={decision === d}
                 className={decision === d ? 'btn-primary' : 'btn-secondary bg-white dark:bg-sparrow-dark-surface'}
               >
-                {d === 'yes' ? 'Yes' : 'Not right now'}
+                {d === 'yes' ? 'Yes' : 'Not cleared'}
               </button>
             ))}
           </div>

@@ -138,3 +138,32 @@ export async function sendLcpFamilyPush(params: {
     // Push failures are non-critical — never block the primary action
   }
 }
+
+/**
+ * Same as requestPushPermission, but never waits forever. If the notification
+ * service can't start (e.g. this web address isn't the one it's set up for in
+ * OneSignal), its permission call never answers, and the Settings switch used to
+ * just sit there. 'no_answer' lets the screen say so.
+ */
+export async function requestPushPermissionTimed(ms = 12000): Promise<'granted' | 'not_granted' | 'no_answer'> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<'no_answer'>((resolve) => { timer = setTimeout(() => resolve('no_answer'), ms); });
+  const asked = requestPushPermission().then((g) => (g ? 'granted' : 'not_granted') as 'granted' | 'not_granted');
+  const result = await Promise.race([asked, timeout]);
+  if (timer) clearTimeout(timer);
+  return result;
+}
+
+/** One line of plain facts for troubleshooting push on someone's phone. */
+export function pushDiagnostics(): string {
+  const standalone =
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  const perm = 'Notification' in window ? window.Notification.permission : 'not available here';
+  return [
+    `Web address: ${window.location.host}`,
+    `Opened from home screen: ${standalone ? 'yes' : 'no'}`,
+    `Phone permission: ${perm}`,
+    `Notification service loaded: ${window.OneSignal?.Notifications ? 'yes' : 'no'}`,
+  ].join(' · ');
+}

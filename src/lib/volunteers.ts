@@ -348,7 +348,7 @@ export function partnershipsNeeds(data: VolunteerData, today = localDate()): Par
     }
     if (a.status === 'declined' && !a.closed_out_at) {
       out.push({ key: `dec:${a.id}`, kind: 'declined', partnerId: a.partner_id, name, assignmentId: a.id, tone: 'gray',
-        chip: `${prog} said not right now`, text: `${name}. Send a kind close-out${a.decision_note ? ` (${prog}: "${a.decision_note}")` : ''}.`, sortKey: 5 });
+        chip: `Not cleared by ${prog}`, text: `${name}. Send a kind close-out${a.decision_note ? ` (${prog}: "${a.decision_note}")` : ''}.`, sortKey: 5 });
     }
     if (isOpenAssignment(a) && a.end_requested_at && !a.closed_out_at) {
       out.push({ key: `end:${a.id}`, kind: 'stepping_back', partnerId: a.partner_id, name, assignmentId: a.id, tone: 'gray',

@@ -490,7 +490,7 @@ begin
   perform volunteer_emit_to_leads(p_program, 'vol:meet:' || v_id::text,
     'New volunteer to meet: ' || v_name,
     'Partnerships finished ' || v_name || '''s general paperwork. Meet them however ' || v_label
-      || ' usually does, then open the Volunteers tab and choose Yes (with the role) or Not right now.');
+      || ' usually does, then open the Volunteers tab and choose Yes (with the role) or Not cleared.');
   perform volunteer_log(p_partner, 'Sent to ' || v_label || ' to meet');
   return v_id;
 end $$;
@@ -533,7 +533,7 @@ begin
     'vol:meetnudge:' || a.id::text || ':' || to_char(now(), 'YYYYMMDDHH24MI'),
     'Reminder: ' || v_name || ' is still waiting to meet you',
     'Partnerships sent ' || v_name || ' over on ' || to_char(a.sent_at at time zone 'America/Los_Angeles', 'Mon DD')
-      || '. Open the Volunteers tab to say Yes or Not right now.', 'p2');
+      || '. Open the Volunteers tab to say Yes or Not cleared.', 'p2');
   perform volunteer_log(a.partner_id, 'Nudged the program to meet them');
 end $$;
 
@@ -615,7 +615,7 @@ begin
   ), '[]'::jsonb);
 end $$;
 
--- Yes (with one or more roles) or Not right now.
+-- Yes (with one or more roles) or Not cleared.
 create or replace function volunteer_program_decide(
   p_assignment uuid,
   p_yes        boolean,
@@ -643,9 +643,9 @@ begin
        set status = 'declined', decided_at = now(), decided_by = auth.uid(), decision_note = p_note
      where id = a.id;
     perform volunteer_emit_to_leads('partnerships', 'vol:declined:' || a.id::text,
-      v_label || ' said not right now: ' || v_name || '. Send a kind close-out.',
+      v_name || ' was not cleared by ' || v_label || '. Send a kind close-out email.',
       coalesce(v_label || '''s note: ' || p_note, null));
-    perform volunteer_log(a.partner_id, v_label || ' said not right now' || coalesce(': ' || p_note, ''));
+    perform volunteer_log(a.partner_id, 'Not cleared by ' || v_label || coalesce(': ' || p_note, ''));
     return;
   end if;
 

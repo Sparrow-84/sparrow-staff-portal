@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { updateMyProfile, normalizeSchedule } from '@/lib/team';
-import { checkPushSubscription, getPushPermission, requestPushPermission } from '@/lib/push';
+import { checkPushSubscription, getPushPermission, pushDiagnostics, requestPushPermissionTimed } from '@/lib/push';
 import { applyTheme } from '@/lib/theme';
 import type { ScheduleBlock } from '@/lib/types';
 import {
@@ -61,6 +61,8 @@ export function SettingsView() {
   const [pushBlocked, setPushBlocked] = useState(false);
   const [pushJustReset, setPushJustReset] = useState(false);
   const [pushHint, setPushHint] = useState<string | null>(null);
+  const [pushAsking, setPushAsking] = useState(false);
+  const [pushDetails, setPushDetails] = useState<string | null>(null);
   const [darkMode, setDarkMode] = useState(false);
 
   // Google Calendar sync (Design Session E)
@@ -379,13 +381,23 @@ export function SettingsView() {
             <button
               role="switch"
               aria-checked={pushEnabled && !pushBlocked}
-              disabled={pushBlocked}
+              disabled={pushBlocked || pushAsking}
               onClick={async () => {
                 const next = !pushEnabled;
                 setPushHint(null);
+                setPushDetails(null);
                 if (next && getPushPermission() !== 'granted') {
-                  const granted = await requestPushPermission();
+                  setPushAsking(true);
+                  const answer = await requestPushPermissionTimed();
+                  setPushAsking(false);
+                  if (answer === 'no_answer') {
+                    setPushHint("Your phone never answered, so notifications couldn't be turned on. This usually means notifications aren't set up for this web address yet. Send the details below to whoever manages the portal.");
+                    setPushDetails(pushDiagnostics());
+                    return;
+                  }
+                  const granted = answer === 'granted';
                   if (!granted) {
+                    setPushDetails(pushDiagnostics());
                     const denied = getPushPermission() === 'denied';
                     setPushBlocked(denied);
                     // Dismissed, or the browser quietly suppressed the prompt: say so instead
@@ -419,6 +431,12 @@ export function SettingsView() {
               />
             </button>
           </div>
+          {pushAsking && (
+            <p className="mt-3 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Asking your phone for permission… If a box pops up, tap Allow.</p>
+          )}
+          {pushDetails && (
+            <p className="mt-2 rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border px-3 py-2 text-[11px] text-sparrow-gray dark:text-sparrow-dark-gray">{pushDetails}</p>
+          )}
           {pushHint && (
             <p className="mt-3 rounded-lg bg-sparrow-cream dark:bg-sparrow-dark-surface2 px-3 py-2 text-xs text-sparrow-ink dark:text-sparrow-dark-ink">
               {pushHint}
