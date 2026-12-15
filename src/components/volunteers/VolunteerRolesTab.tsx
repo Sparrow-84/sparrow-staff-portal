@@ -6,6 +6,7 @@ import type { Profile } from '@/lib/types';
 import {
   saveRequirement,
   saveRole,
+  setProgramContact,
   setProgramLeads,
   type RequirementApplies,
   type RequirementKind,
@@ -97,6 +98,7 @@ function ProgramCard({
           ? 'Volunteer lead for Partnerships: gets the paperwork handoffs, expiring paperwork warnings, and Prayer team decisions.'
           : `Volunteer lead(s) for ${program.label}: they get the bell for new volunteers to meet and people cleared to serve.`}
       </p>
+      {'contact_phone' in program && <ContactEditor program={program} busy={busy} run={run} />}
       <div className="mt-3 divide-y divide-sparrow-rule dark:divide-sparrow-dark-border">
         {roles.length === 0 && !adding && <p className="py-2 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">No roles yet.</p>}
         {roles.map((r) => (
@@ -113,6 +115,28 @@ function ProgramCard({
         )}
       </div>
     </section>
+  );
+}
+
+function ContactEditor({ program, busy, run }: { program: VolunteerProgram; busy: boolean; run: (fn: () => Promise<void>) => Promise<void> }) {
+  const [phone, setPhone] = useState(program.contact_phone ?? '');
+  const [email, setEmail] = useState(program.contact_email ?? '');
+  const dirty = phone !== (program.contact_phone ?? '') || email !== (program.contact_email ?? '');
+  return (
+    <div className="mt-3 flex flex-wrap items-end gap-2 rounded-xl bg-sparrow-mist/70 dark:bg-sparrow-dark-surface2 p-3 text-sm">
+      <div className="min-w-0 flex-[1_1_160px]">
+        <label className="field-label" htmlFor={`cp-${program.key}`}>Phone volunteers can call or text</label>
+        <input id={`cp-${program.key}`} type="tel" className="field-input" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      </div>
+      <div className="min-w-0 flex-[1_1_200px]">
+        <label className="field-label" htmlFor={`ce-${program.key}`}>Email volunteers can use</label>
+        <input id={`ce-${program.key}`} type="email" className="field-input" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </div>
+      <button type="button" className="btn-primary" disabled={busy || !dirty} onClick={() => void run(() => setProgramContact(program.key, phone, email))}>Save contact</button>
+      <p className="w-full text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+        Shown in the volunteer app under "Your people", with the first volunteer lead's first name. Use a work number or department email, not a personal one, unless that person is OK sharing it.
+      </p>
+    </div>
   );
 }
 

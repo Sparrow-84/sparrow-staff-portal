@@ -24,6 +24,8 @@ import {
   setAssignmentDrives,
   setVolunteerStatus,
   updateVolunteerInfo,
+  volunteerDocUrl,
+  VOLUNTEER_APP_URL,
   type VolunteerAssignment,
   type VolunteerData,
   type VolunteerEvent,
@@ -149,6 +151,16 @@ export function VolunteerRecordPanel({
               </button>
             )}
           </div>
+          {'auth_id' in person && (
+            <p className="text-xs">
+              {person.auth_id
+                ? <span className="text-sparrow-green dark:text-sparrow-dark-green">✓ Has set up the volunteer app</span>
+                : <span className="text-sparrow-gray dark:text-sparrow-dark-gray">Hasn't set up the volunteer app yet. {VOLUNTEER_APP_URL ? `Send them ${VOLUNTEER_APP_URL} and have them choose "Create your password" with ${person.partner?.email ?? 'their email'}.` : 'The app link comes once it is published.'}</span>}
+            </p>
+          )}
+          {data.hoursThisYear.get(person.partner_id) ? (
+            <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{data.hoursThisYear.get(person.partner_id)} volunteer hours this year</p>
+          ) : null}
           {editInfo ? (
             <InfoEditor
               person={person}
@@ -506,6 +518,12 @@ function ItemRow({
         </span>
         <span className={`text-xs ${expiringSoon ? 'font-medium text-[#8A5E00] dark:text-sparrow-gold' : 'text-sparrow-gray dark:text-sparrow-dark-gray'}`}>{status}</span>
         <div className="flex flex-wrap gap-1.5">
+          {item?.file_path && (
+            <button type="button" className="btn-secondary !px-2.5 !py-1 text-xs"
+              onClick={() => void volunteerDocUrl(item.file_path!).then((u) => window.open(u, '_blank', 'noopener')).catch(() => window.alert('Could not open that file.'))}>
+              View upload
+            </button>
+          )}
           {req.link_url && (
             <a className="btn-secondary !px-2.5 !py-1 text-xs" href={req.link_url} target="_blank" rel="noreferrer">Signing link</a>
           )}

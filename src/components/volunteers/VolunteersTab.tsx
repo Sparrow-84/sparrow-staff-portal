@@ -148,7 +148,7 @@ export function VolunteersTab({ onOpenPartner }: { onOpenPartner?: (id: string) 
             <Stat label="Active" value={activeIds.length} />
             <Stat label="Coming in" value={col.inquiry.length + col.paperwork.length + new Set([...col.meeting, ...col.screening].map((a) => a.partner_id)).size} />
             <Stat label="Expiring in 60 days" value={needs.filter((n) => n.kind === 'expiring').length} gold />
-            <Stat label="Needs you" value={needs.length} gold={needs.length > 0} />
+            <Stat label="Hours this year" value={Math.round([...data.hoursThisYear.values()].reduce((a, b) => a + b, 0))} />
           </div>
 
           {/* Needs you */}
@@ -246,12 +246,13 @@ export function VolunteersTab({ onOpenPartner }: { onOpenPartner?: (id: string) 
                     <th className="py-2 pr-3 font-medium">Name</th>
                     <th className="py-2 pr-3 font-medium">Roles</th>
                     <th className="py-2 pr-3 font-medium">Background check</th>
-                    <th className="py-2 font-medium">Next thing to renew</th>
+                    <th className="py-2 pr-3 font-medium">Next thing to renew</th>
+                    <th className="py-2 font-medium">Hours (yr)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {activeRows.length === 0 && (
-                    <tr><td colSpan={4} className="py-3 text-sparrow-gray dark:text-sparrow-dark-gray">No active volunteers yet.</td></tr>
+                    <tr><td colSpan={5} className="py-3 text-sparrow-gray dark:text-sparrow-dark-gray">No active volunteers yet.</td></tr>
                   )}
                   {activeRows.map((r) => (
                     <tr key={r.pid} className="border-b border-sparrow-rule/60 dark:border-sparrow-dark-border last:border-0">
@@ -269,6 +270,7 @@ export function VolunteersTab({ onOpenPartner }: { onOpenPartner?: (id: string) 
                           ? `${data.requirements.find((q) => q.key === r.exp!.requirement_key)?.label ?? ''} · ${fmt(r.exp.expires_on)}`
                           : '—'}
                       </td>
+                      <td className="py-2.5">{data.hoursThisYear.get(r.pid) ?? 0}</td>
                     </tr>
                   ))}
                 </tbody>

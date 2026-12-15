@@ -21,6 +21,9 @@ export interface VolunteerProgram {
   room: ProgramRoom;
   lead_ids: string[];
   sort: number;
+  /** Shown to volunteers in the app (0260). Undefined until 0260 runs. */
+  contact_phone?: string | null;
+  contact_email?: string | null;
 }
 
 export interface VolunteerRequirement {
@@ -64,6 +67,8 @@ export interface VolunteerPerson {
   status_changed_at: string;
   closed_note: string | null;
   created_at: string;
+  /** Linked when they create their volunteer-app password (0260). */
+  auth_id?: string | null;
   partner: {
     id: string;
     name: string;
@@ -104,6 +109,8 @@ export interface VolunteerItem {
   reminder_sent_at: string | null;
   reminder_sent_by: string | null;
   updated_at: string;
+  /** Card/document a volunteer uploaded in the app (0260), in the private volunteer-docs bucket. */
+  file_path?: string | null;
 }
 
 export interface VolunteerStepCheck {
@@ -129,10 +136,12 @@ export interface VolunteerData {
   assignments: VolunteerAssignment[];
   items: VolunteerItem[];
   steps: VolunteerStepCheck[];
+  /** Hours logged this calendar year, by person (0260; empty before it runs). */
+  hoursThisYear: Map<string, number>;
 }
 
 const EMPTY: VolunteerData = {
-  available: false, programs: [], requirements: [], roles: [], people: [], assignments: [], items: [], steps: [],
+  available: false, programs: [], requirements: [], roles: [], people: [], assignments: [], items: [], steps: [], hoursThisYear: new Map(),
 };
 
 /** True when the error means migration 0257 hasn't run yet. */
@@ -171,8 +180,17 @@ export async function fetchVolunteerData(): Promise<VolunteerData> {
   ]);
   const err = pe.error ?? as.error ?? it.error ?? st.error;
   if (err) throw new Error(err.message);
+  const hoursThisYear = new Map<string, number>();
+  const { data: hrs } = await supabase
+    .from('volunteer_hours')
+    .select('partner_id, hours')
+    .gte('occurs_on', `${new Date().getFullYear()}-01-01`);
+  for (const h of (hrs ?? []) as { partner_id: string; hours: number }[]) {
+    hoursThisYear.set(h.partner_id, (hoursThisYear.get(h.partner_id) ?? 0) + Number(h.hours));
+  }
   return {
     ...catalog,
+    hoursThisYear,
     people: ((pe.data ?? []) as VolunteerPerson[]).sort((a, b) => (a.partner?.name ?? '').localeCompare(b.partner?.name ?? '')),
     assignments: (as.data ?? []) as VolunteerAssignment[],
     items: (it.data ?? []) as VolunteerItem[],
@@ -497,6 +515,24 @@ export async function saveRole(role: Partial<VolunteerRole> & { program_key: str
   const { error } = await q;
   if (error) throw new Error(/duplicate|unique/i.test(error.message) ? 'That program already has a role with this name.' : error.message);
 }
+
+export async function setProgramContact(programKey: string, phone: string, email: string): Promise<void> {
+  const { error } = await supabase
+    .from('volunteer_programs')
+    .update({ contact_phone: phone.trim() || null, contact_email: email.trim() || null })
+    .eq('key', programKey);
+  if (error) throw new Error(error.message);
+}
+
+/** A short-lived link to view a card a volunteer uploaded. */
+export async function volunteerDocUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from('volunteer-docs').createSignedUrl(path, 300);
+  if (error) throw new Error(error.message);
+  return data.signedUrl;
+}
+
+/** The volunteer app's web address, once it's published (Cloudflare Pages). */
+export const VOLUNTEER_APP_URL = '';
 
 export async function setProgramLeads(programKey: string, leadIds: string[]): Promise<void> {
   const { error } = await supabase.from('volunteer_programs').update({ lead_ids: leadIds }).eq('key', programKey);

@@ -135,7 +135,7 @@ export function NeedsSchedule({ program, people, roles }: { program: string; peo
                 <span className="min-w-0 flex-[1_1_320px]">
                   <b>{dayLabel(n.occ.date)} · {n.occ.need.title}.</b>{' '}
                   {n.kind === 'request'
-                    ? <>{nameOf(n.partnerId!)} asked to take a spot.</>
+                    ? <>{nameOf(n.partnerId!)} {n.occ.wantsRegular.includes(n.partnerId!) ? 'asked to be the regular from this date on.' : 'asked to take a spot.'}</>
                     : <>{n.occ.open} of {n.occ.need.spots} spot{n.occ.need.spots === 1 ? '' : 's'} still open{n.occ.off.length ? ` (${n.occ.off.map((o) => nameOf(o.partnerId)).join(', ')} can't make it)` : ''}.</>}
                 </span>
                 {n.kind === 'request' ? (
@@ -300,7 +300,7 @@ function OccRow({
         ))}
         {o.requested.map((pid) => (
           <span key={pid} className="inline-flex items-center gap-1.5 rounded-full bg-sparrow-cream dark:bg-sparrow-dark-surface2 px-2.5 py-1 text-xs">
-            {nameOf(pid)} asked
+            {nameOf(pid)} {o.wantsRegular.includes(pid) ? 'asked to be the regular' : 'asked'}
             <button type="button" className="font-semibold text-sparrow-green hover:underline" disabled={busy}
               onClick={() => void run(() => decideRequest(o.need.id, o.date, pid, true))}>Approve</button>
             <button type="button" className="text-sparrow-gray hover:underline" disabled={busy}

@@ -40,6 +40,8 @@ export interface NeedSignup {
   status: SignupStatus;
   note: string | null;
   created_at: string;
+  /** Asked (in the volunteer app) to be the regular from this date on (0260). */
+  wants_regular?: boolean;
 }
 
 export interface NeedSkip {
@@ -132,6 +134,8 @@ export interface Occurrence {
   off: { partnerId: string; note: string | null }[];
   confirmed: string[];
   requested: string[];
+  /** Of `requested`, the ones asking to be the regular. */
+  wantsRegular: string[];
   filled: number;
   open: number;
 }
@@ -149,8 +153,9 @@ export function occurrencesBetween(data: NeedsData, from: string, to: string): O
       }));
       const confirmed = sign.filter((s) => s.status === 'confirmed').map((s) => s.partner_id);
       const requested = sign.filter((s) => s.status === 'requested').map((s) => s.partner_id);
+      const wantsRegular = sign.filter((s) => s.status === 'requested' && s.wants_regular).map((s) => s.partner_id);
       const filled = regulars.length + confirmed.length;
-      out.push({ need: n, date, regulars, off, confirmed, requested, filled, open: Math.max(0, n.spots - filled) });
+      out.push({ need: n, date, regulars, off, confirmed, requested, wantsRegular, filled, open: Math.max(0, n.spots - filled) });
     }
   }
   return out.sort((a, b) => (a.date === b.date ? (a.need.start_time ?? '').localeCompare(b.need.start_time ?? '') : a.date < b.date ? -1 : 1));
