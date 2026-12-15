@@ -17,6 +17,7 @@ import {
   type VolunteerRole,
 } from '@/lib/volunteers';
 import { NeedsSchedule } from './NeedsSchedule';
+import { VolunteerHoursSection } from './VolunteerHoursSection';
 
 function fmt(iso: string | null): string {
   if (!iso) return '';
@@ -333,6 +334,11 @@ function RosterRow({ v, onChanged }: { v: ProgramVolunteer; onChanged: () => Pro
               </label>
             ))}
           </div>
+        </div>
+      )}
+      {open && (
+        <div className="mt-2 rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border p-3">
+          <VolunteerHoursSection partnerId={v.partner_id} />
         </div>
       )}
       {err && <p className="mt-1 text-sm text-priority-p1">{err}</p>}

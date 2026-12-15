@@ -4,6 +4,8 @@
 // add a role, close out).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Drawer } from '@/components/lcp/Drawer';
+import { AppInviteButton, ReminderButton } from './VolunteerEmailButtons';
+import { VolunteerHoursSection } from './VolunteerHoursSection';
 import { localDate } from '@/lib/date';
 import type { Profile } from '@/lib/types';
 import {
@@ -14,10 +16,8 @@ import {
   fetchVolunteerEvents,
   isItemDone,
   isOpenAssignment,
-  markReminderSent,
   programLabel,
   programStepsForRole,
-  reminderMailto,
   requirementsForAssignment,
   saveItem,
   sendToProgram,
@@ -155,7 +155,7 @@ export function VolunteerRecordPanel({
             <p className="text-xs">
               {person.auth_id
                 ? <span className="text-sparrow-green dark:text-sparrow-dark-green">✓ Has set up the volunteer app</span>
-                : <span className="text-sparrow-gray dark:text-sparrow-dark-gray">Hasn't set up the volunteer app yet. {VOLUNTEER_APP_URL ? `Send them ${VOLUNTEER_APP_URL} and have them choose "Create your password" with ${person.partner?.email ?? 'their email'}.` : 'The app link comes once it is published.'}</span>}
+                : <span className="inline-flex flex-wrap items-center gap-2 text-sparrow-gray dark:text-sparrow-dark-gray">Hasn't set up the volunteer app yet.{VOLUNTEER_APP_URL ? '' : ' The invite button appears once the app is published.'} <AppInviteButton partnerId={person.partner_id} email={person.partner?.email ?? null} onSent={() => void loadEvents()} /></span>}
             </p>
           )}
           {data.hoursThisYear.get(person.partner_id) ? (
@@ -284,6 +284,11 @@ export function VolunteerRecordPanel({
             )}
           </section>
         )}
+
+        {/* Hours */}
+        <section className="rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border p-3">
+          <VolunteerHoursSection partnerId={person.partner_id} onChanged={() => { void onChanged(); void loadEvents(); }} />
+        </section>
 
         {/* History */}
         <section className="space-y-2">
@@ -534,10 +539,8 @@ function ItemRow({
             </button>
           )}
           {expiringSoon && item?.expires_on && (
-            <a className="btn-secondary !px-2.5 !py-1 text-xs" href={reminderMailto(email, firstName, req.label, item.expires_on)}
-              onClick={() => void run(() => markReminderSent(partnerId, req.key))}>
-              Send reminder
-            </a>
+            <ReminderButton partnerId={partnerId} requirementKey={req.key} email={email} firstName={firstName} label={req.label}
+              expiresOn={item.expires_on} onSent={() => void run(async () => {})} className="btn-secondary !px-2.5 !py-1 text-xs" />
           )}
           <button type="button" className={`${done ? 'btn-ghost' : 'btn-primary'} !px-2.5 !py-1 text-xs`} disabled={busy} onClick={startDone}>
             {done ? 'Record a new one' : 'Mark done'}

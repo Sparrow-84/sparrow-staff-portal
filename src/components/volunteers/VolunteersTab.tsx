@@ -15,16 +15,15 @@ import {
   fetchVolunteerData,
   isItemDone,
   isOpenAssignment,
-  markReminderSent,
   nudgeProgram,
   partnershipsNeeds,
   programLabel,
-  reminderMailto,
   runVolunteerReminders,
   type PartnershipsNeed,
   type VolunteerData,
 } from '@/lib/volunteers';
 import { ProgramVolunteers } from './ProgramVolunteers';
+import { ReminderButton } from './VolunteerEmailButtons';
 import { VolunteerRecordPanel } from './VolunteerRecordPanel';
 import { VolunteerRolesTab } from './VolunteerRolesTab';
 
@@ -175,11 +174,9 @@ export function VolunteersTab({ onOpenPartner }: { onOpenPartner?: (id: string) 
                       const person = data.people.find((p) => p.partner_id === n.partnerId);
                       if (!item?.expires_on) return null;
                       return (
-                        <a className="btn-secondary !py-1 text-xs"
-                          href={reminderMailto(person?.partner?.email ?? null, n.name.split(' ')[0], data.requirements.find((r) => r.key === n.requirementKey)?.label ?? '', item.expires_on)}
-                          onClick={() => void act(n.key, () => markReminderSent(n.partnerId, n.requirementKey!))}>
-                          Send reminder
-                        </a>
+                        <ReminderButton partnerId={n.partnerId} requirementKey={n.requirementKey} email={person?.partner?.email ?? null}
+                          firstName={n.name.split(' ')[0]} label={data.requirements.find((r) => r.key === n.requirementKey)?.label ?? ''}
+                          expiresOn={item.expires_on} onSent={() => void load()} />
                       );
                     })()}
                     {(n.kind === 'declined' || n.kind === 'stepping_back') && n.assignmentId && (

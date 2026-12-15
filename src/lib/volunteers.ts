@@ -619,3 +619,46 @@ export async function markVolunteerDone(assignmentId: string, note: string): Pro
 
 /** Lets the bell / a Home card open a room straight onto its Volunteers tab. */
 export const PENDING_VOLUNTEER_TAB = 'sparrow.pendingVolunteerTab';
+
+// ─── Emails from staff (send-volunteer-email edge function) ──────────
+
+/** Sends from the signed-in staff member's own Gmail. Throws with a readable reason. */
+export async function emailVolunteer(partnerId: string, kind: 'app_invite' | 'reminder', requirementKey?: string): Promise<void> {
+  const { data, error } = await supabase.functions.invoke<{ sent?: boolean; error?: string }>('send-volunteer-email', {
+    body: { partnerId, kind, requirementKey, appUrl: VOLUNTEER_APP_URL || undefined },
+  });
+  if (error) {
+    let reason = error.message;
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.json === 'function') {
+      try { reason = ((await ctx.json()) as { error?: string }).error ?? reason; } catch { /* keep message */ }
+    }
+    throw new Error(reason);
+  }
+  if (!data?.sent) throw new Error(data?.error ?? 'The email didn\'t send.');
+}
+
+// ─── Hours entered by staff (0262) ───────────────────────────────────
+
+export interface StaffHoursView {
+  this_year: number;
+  recent: { id: string; date: string; hours: number; what: string | null; entered_by: 'staff' | 'volunteer' }[];
+}
+
+/** null = 0262 not run yet. */
+export async function fetchStaffHours(partnerId: string): Promise<StaffHoursView | null> {
+  const { data, error } = await supabase.rpc('volunteer_staff_hours', { p_partner: partnerId });
+  if (error) {
+    if (/does not exist|schema cache|Could not find/i.test(error.message)) return null;
+    throw new Error(error.message);
+  }
+  return data as StaffHoursView;
+}
+
+export async function staffLogHours(partnerId: string, date: string, hours: number, what: string): Promise<void> {
+  await rpc('volunteer_staff_log_hours', { p_partner: partnerId, p_date: date, p_hours: hours, p_what: what.trim() || null, p_need: null });
+}
+
+export async function staffDeleteHours(id: string): Promise<void> {
+  await rpc('volunteer_staff_delete_hours', { p_id: id });
+}
