@@ -13,7 +13,7 @@ export type AddOrgResult =
 
 /**
  * Resident Services adds an organization to the Directory itself (migration 0222), one
- * step at a time (designed with Susanna 2026-11-12) so the match check can't be missed:
+ * step at a time (designed with the Operations Manager 2026-11-12) so the match check can't be missed:
  *
  *   1. Only three boxes: name, main phone number, website.
  *   2. "Check the Directory for matches". The answer appears under the button: either

@@ -30,7 +30,7 @@ type SortDir = 'asc' | 'desc';
 
 const FILING_ORDER: Record<string, number> = { not_filed: 0, added: 1, updated: 2, carried_over: 3 };
 
-// Remote locations are named "Andrew — Remote", "Susanna — Remote", etc. —
+// Remote locations are named "[Staff name] — Remote" (one per remote staff member) —
 // the person's own name (Remote suffix stripped) reads as the room, so
 // remote items slot into the same Building/Room grouping as everyone else
 // instead of needing their own separate concept.
@@ -256,7 +256,7 @@ export function RegisterTableView({
       case 'description':
         return <InlineText value={item.description} onSave={(v) => save({ description: v })} />;
       case 'building':
-        // Shows/edits the item's real location (e.g. "Andrew — Remote"),
+        // Shows/edits the item's real location (e.g. "[Staff name] — Remote"),
         // not a collapsed "Remote Staff" grouping label — a native <select>
         // can't display a label other than its actually-selected option's
         // own text. Changing buildings clears sub_location_id since the old

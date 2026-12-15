@@ -1,6 +1,6 @@
 // Grant Tracking module (Operations room, 4th tab) — types.
-// Mirrors supabase/migrations/0078_grants.sql. Access tier (ops_access) = Andrew,
-// Operations access — same gate as the rest of Operations. Susanna's domain; tracked
+// Mirrors supabase/migrations/0078_grants.sql. Access tier (ops_access) = the Executive Director,
+// Operations access — same gate as the rest of Operations. The Operations Manager's domain; tracked
 // separately from Partnerships/CRM donor & partner relationships.
 //
 // The 4 notification categories are the standard funder-notification triggers for

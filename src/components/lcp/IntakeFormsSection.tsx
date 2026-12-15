@@ -21,7 +21,7 @@ import {
 // Nothing here marks a packet signed except the explicit backup-link button.
 
 // The Drive folder where signed LCP participant files are filed by name
-// (Susanna moves them there from the SignWell inbox). One link for every
+// (the Operations Manager moves them there from the SignWell inbox). One link for every
 // family -- nothing to set per document. Access is granted in Drive itself.
 // Empty = button hidden.
 const SIGNED_FORMS_FOLDER_URL = 'https://drive.google.com/drive/folders/1DCzsxFoqtjujqaN5uPF_Y8H6okkDjTIz';

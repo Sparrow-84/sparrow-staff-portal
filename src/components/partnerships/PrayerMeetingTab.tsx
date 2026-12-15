@@ -27,7 +27,7 @@ import { supabase } from '@/lib/supabase';
 // with still no attendance, before prompting one more check-in.
 const SNOOZE_BUFFER_MONTHS = 2;
 
-// A returning volunteer away longer than this signs the agreement again (Susanna,
+// A returning volunteer away longer than this signs the agreement again (the Operations Manager,
 // 2026-11-06) — as does anyone if the form has been updated, which only staff can know.
 const RESIGN_AFTER_MONTHS = 12;
 
@@ -321,7 +321,7 @@ export function PrayerMeetingTab() {
     return (
       <div className="rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-mist/40 dark:bg-black/20 px-6 py-8 text-center">
         <p className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">Prayer meeting log not set up yet</p>
-        <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Migration 0043 needs to run first. Byron will handle this.</p>
+        <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Migration 0043 needs to run first. The Systems Admin will handle this.</p>
       </div>
     );
   }

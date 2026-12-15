@@ -47,7 +47,7 @@ export function timeLabel(iso: string): string {
 }
 
 // Any LCP-full staff can edit an individual session note now (2026-10-21,
-// Susanna's call) -- previously author-only, which turned out to be a UI-only
+// The Operations Manager's call) -- previously author-only, which turned out to be a UI-only
 // restriction (RLS never actually enforced it, see migration 0005's
 // staff_notes_all policy). The safety net she asked for: a note locks 30 days
 // after it was CREATED (not last edited -- otherwise editing would keep
@@ -119,7 +119,7 @@ export function nextCheckinDue(
 /**
  * Overdue = no program fee payment logged since the start of last calendar
  * month, for a family that had already moved in by then. Pure recency check,
- * no amount/balance math — Audrey deliberately doesn't want a running-balance
+ * no amount/balance math — the Resident Services Coordinator deliberately doesn't want a running-balance
  * calculation. The window runs through *today*, not just last month's end —
  * a payment already logged for the current month counts as current; without
  * that, everyone reads "overdue" for the first few weeks of every month,

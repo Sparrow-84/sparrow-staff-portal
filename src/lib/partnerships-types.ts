@@ -52,7 +52,7 @@ const DONOR_LAPSED_DAYS = 365;
  * Derive the effective donor tier from donation history.
  * 'major' is a one-way ratchet — once set, it stays regardless of recency.
  * For all other tiers, if the last gift was 12+ months ago the tier reads as 'lapsed'
- * so Bethany sees it automatically without manual updates.
+ * so the Partnerships Coordinator sees it automatically without manual updates.
  * Returns null when no stat data exists (donations table not yet active).
  */
 export function derivedDonorTier(
@@ -189,7 +189,7 @@ export const VOLUNTEER_SUB_CATEGORY: Record<VolunteerSubCategory, string> = {
 
 /** Every category a record has, all equal, always in the same order: Donor, Community
  *  Partner, Volunteer. The database still stores one as `type` and the rest as
- *  `secondary_types`; staff never see or pick a "main" one (Susanna, 2026-11-05). */
+ *  `secondary_types`; staff never see or pick a "main" one (the Operations Manager, 2026-11-05). */
 export function partnerCategories(p: Pick<Partner, 'type' | 'secondary_types'>): PartnerType[] {
   const all = new Set<PartnerType>([p.type, ...(p.secondary_types ?? [])]);
   return (['donor', 'community', 'volunteer'] as PartnerType[]).filter((t) => all.has(t));
@@ -423,7 +423,7 @@ export function stagePatch(stage: PartnerStage): { stage: PartnerStage; active: 
 export const DONOR_TIER_DESC: Record<DonorTier, string> = {
   first_time: 'Gave for the first time. 72-hr personal follow-up email required.',
   recurring:  'Gives on a regular pattern. No special action beyond normal stewardship.',
-  major:      '$10,000+ total giving. Andrew is notified and calls within 72 hrs of this tier being set.',
+  major:      '$10,000+ total giving. The Executive Director is notified and calls within 72 hrs of this tier being set.',
   lapsed:     'Previously gave but hasn\'t given in 12+ months. This is about giving history, separate from relationship stage.',
 };
 

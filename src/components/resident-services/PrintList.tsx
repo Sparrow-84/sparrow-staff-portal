@@ -6,7 +6,7 @@ import { groupNumbers, longDate, type ResidentNumber } from '@/lib/resident-numb
 /**
  * The printed Resident Services handouts (design approved 2026-11-11). They follow the
  * Sparrow document standards: Arial, the bird + "Sparrow" running header, a green H1 with a
- * thin rule per section, yellow and green callouts, and Susanna's own overrides: Sparrow's
+ * thin rule per section, yellow and green callouts, and the Operations Manager's own overrides: Sparrow's
  * phone and website on the header's right, and "Printed [date] by Sparrow Resident
  * Services" + page number in the footer.
  *

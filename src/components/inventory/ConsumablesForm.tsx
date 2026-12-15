@@ -111,7 +111,7 @@ export function ConsumablesForm() {
           <div>
             <p className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">Schedule 2 — Noninventory Supplies</p>
             <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray mt-0.5">
-              Broad category estimates reported to Benton County annually. These are set by Andrew's directive — update only if he says to change them.
+              Broad category estimates reported to Benton County annually. These are set by the Executive Director's directive — update only if the Executive Director says to change them.
             </p>
           </div>
           <div className="shrink-0 flex items-center gap-2">

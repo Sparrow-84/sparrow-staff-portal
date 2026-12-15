@@ -5,7 +5,7 @@
 // fire) is a liability Sparrow doesn't want as a property owner, not an
 // emergency-response entity. Kept as-is so this can be picked up without
 // rebuilding if ever reconsidered — no Twilio account exists; that would be
-// step one. Do not deploy or wire up a frontend trigger without Susanna
+// step one. Do not deploy or wire up a frontend trigger without the Operations Manager
 // explicitly asking to revisit this.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 

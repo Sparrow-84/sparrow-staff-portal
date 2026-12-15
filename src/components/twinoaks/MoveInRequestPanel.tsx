@@ -15,7 +15,7 @@ const APPROVE_MESSAGE: Record<string, string> = {
 
 /**
  * Review drawer for a pending LCP move-in request. Shows the resident info
- * LCP staff entered on the LCP side (never program info — no session log,
+ * the LCP Director or Resident Services Coordinator entered on the LCP side (never program info — no session log,
  * curriculum position, etc.) so TOC staff can see it's happening, approve it
  * (creating the real tenant + household_members records), or flag a question
  * before approving. Approving is the only action that writes to tenants/

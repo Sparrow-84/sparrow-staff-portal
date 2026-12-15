@@ -180,7 +180,7 @@ export function LcpRoom() {
   const [familyOpen, setFamilyOpen] = useState(false);
   const [familyOpenTab, setFamilyOpenTab] = useState<FamilyDetailTab | undefined>(undefined);
   // True only when opened via the session-log "click a name to see past
-  // notes" links (SessionLogEntry/SessionLogViewer) -- Audrey kept mistaking
+  // notes" links (SessionLogEntry/SessionLogViewer) -- the Resident Services Coordinator kept mistaking
   // that glance-at-history view for the place to continue a note she was
   // mid-writing on the actual session screen, since it also has a compose
   // box. Making it read-only there (no Add/Edit) points her back to the real

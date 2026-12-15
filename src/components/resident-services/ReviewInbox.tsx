@@ -23,7 +23,7 @@ export function ReviewInbox({
   onOpen,
 }: {
   reviews: ServiceReview[];
-  /** "Sent Nov 10 by Bethany · 2 programs added" */
+  /** "Sent Nov 10 by [name] · 2 programs added" */
   describe: (r: ServiceReview) => string;
   onOpen: (reviewId: string) => void;
 }) {

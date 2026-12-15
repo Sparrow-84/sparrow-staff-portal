@@ -4,8 +4,8 @@ import { ChatThread } from './components/chat/ChatThread';
 import type { ChatMessageWithAuthor, ChatPerson } from './lib/chat';
 
 const staff: ChatPerson[] = [
-  { id: 'u1', full_name: 'Susanna Basden', department: 'ops' },
-  { id: 'u2', full_name: 'Bethany Rivera', department: 'partnerships' },
+  { id: 'u1', full_name: 'Sample Staff', department: 'ops' },
+  { id: 'u2', full_name: 'Sample Teammate', department: 'partnerships' },
 ];
 
 const messages: ChatMessageWithAuthor[] = [
@@ -20,7 +20,7 @@ const messages: ChatMessageWithAuthor[] = [
     reply_to_id: null,
     edited_at: null,
     created_at: new Date().toISOString(),
-    author: { full_name: 'Bethany Rivera' },
+    author: { full_name: 'Sample Teammate' },
   },
   {
     id: 'm2',
@@ -33,7 +33,7 @@ const messages: ChatMessageWithAuthor[] = [
     reply_to_id: null,
     edited_at: null,
     created_at: new Date().toISOString(),
-    author: { full_name: 'Susanna Basden' },
+    author: { full_name: 'Sample Staff' },
   },
 ];
 
@@ -50,7 +50,7 @@ function App() {
             <div className="flex items-center gap-3 border-b border-sparrow-rule dark:border-sparrow-dark-border px-4 py-3">
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sparrow-green text-xs font-semibold text-white">B</span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">Bethany Rivera</p>
+                <p className="truncate text-sm font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">Sample Teammate</p>
                 <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Direct message</p>
               </div>
             </div>

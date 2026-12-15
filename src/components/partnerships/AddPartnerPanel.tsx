@@ -69,7 +69,7 @@ export function AddPartnerPanel({
   const [lastName, setLastName] = useState('');
   // No default -- staff must actively pick at least one category (previously defaulted to
   // 'donor', which silently mistyped anyone added via "Add to Directory" from a non-donor
-  // context). All categories are equal; there's no "main" one (Susanna, 2026-11-05).
+  // context). All categories are equal; there's no "main" one (the Operations Manager, 2026-11-05).
   const [categories, setCategories] = useState<PartnerType[]>([]);
   const [subCategory, setSubCategory] = useState<PartnerSubCategory | ''>('');
   const [volunteerSubs, setVolunteerSubs] = useState<VolunteerSubCategory[]>([]);
@@ -438,7 +438,7 @@ export function AddPartnerPanel({
           <select id="pa-owner" className="field-input" value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
             <option value="">Unassigned</option>
             {profiles
-              // Exec is excluded even if flagged with partnerships_access — Andrew's only role
+              // Exec is excluded even if flagged with partnerships_access — the Executive Director's only role
               // here is the one-time major-donor call task, never standing ownership.
               .filter((p) => (p.department === 'partnerships' || p.partnerships_access) && p.department !== 'exec')
               .map((p) => (

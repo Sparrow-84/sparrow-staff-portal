@@ -57,7 +57,7 @@ import type {
 } from './lcp-types';
 
 // All reads/writes below are gated by RLS. Staff functions require the LCP "full"
-// tier (LCP staff); the participant app uses its own narrower client.
+// tier (LCP Director, Resident Services Coordinator, Executive Director); the participant app uses its own narrower client.
 
 // ── Families ─────────────────────────────────────────────────────────
 /** `active` toggles between the day-to-day roster and families who've left/
@@ -246,7 +246,7 @@ export interface FamilyInput {
  * `display_name` is the household's last name/label (not an individual's name) —
  * the mother's own name lives on the household adult record created here too.
  * Onboarding start date isn't collected here — it's just this row's created_at,
- * i.e. today, the day LCP staff actually add them.
+ * i.e. today, the day the LCP Director actually adds them.
  */
 export async function createFamily(input: FamilyInput): Promise<void> {
   const { data, error } = await supabase
@@ -376,7 +376,7 @@ export async function deleteProgramPosition(): Promise<void> {
 
 // The curriculum is group-paced: every active family advances together when
 // Thursday's session is filed, regardless of who actually attended that
-// night. LCP staff can still move an individual family back manually via the
+// night. The LCP Director can still move an individual family back manually via the
 // "Curriculum entry" unit picker on their detail panel — expected to be rare.
 export async function advanceAllFamiliesToSession(sessionNumber: number): Promise<void> {
   const { error } = await supabase
@@ -448,7 +448,7 @@ export async function deleteHomework(id: string): Promise<void> {
 export async function fetchEvents(): Promise<LcpEvent[]> {
   const { data, error } = await supabase
     .from('lcp_events')
-    // NOTE: add show_on_org_calendar here after Byron runs migration 0039
+    // NOTE: add show_on_org_calendar here after the Systems Admin runs migration 0039
     .select('id, kind, session_id, title, starts_at, ends_at, location, mandatory, rsvp_enabled, recurrence_id, lcp_family_visible')
     .order('starts_at', { ascending: true });
   if (error) throw new Error(error.message);
@@ -521,7 +521,7 @@ export async function createEvents(
     location: string | null;
     mandatory: boolean;
     recurrence_id: string | null;
-    // NOTE: add show_on_org_calendar here after Byron runs migration 0039
+    // NOTE: add show_on_org_calendar here after the Systems Admin runs migration 0039
     lcp_family_visible: boolean;
     created_by: string;
   }>,
@@ -1061,7 +1061,7 @@ export async function findOrCreateThursdaySessionLog(
 // sessionId may be null -- "Fix it" also offers marking a Thursday night as a
 // special event (guest speaker, holiday, etc.) with no curriculum covered at
 // all, not just relabeling to a different real session. See migration 0180's
-// original nullable column + the Oct 8 guest-speaker gap Audrey found.
+// original nullable column + the Oct 8 guest-speaker gap the Resident Services Coordinator found.
 export async function updateSessionLogSessionId(sessionLogId: string, sessionId: number | null): Promise<void> {
   const { error } = await supabase.from('lcp_session_logs').update({ session_id: sessionId }).eq('id', sessionLogId);
   if (error) throw new Error(error.message);
@@ -1694,7 +1694,7 @@ export async function uncompleteMilestone(familyId: string, milestoneId: number)
   if (error) throw new Error(error.message);
 }
 
-// ── Household — one adult (LCP intake), and children, per family ──────────
+// ── Household — one adult (the LCP Director's intake), and children, per family ──────────
 
 export async function fetchHouseholdAdult(familyId: string): Promise<HouseholdAdult | null> {
   const { data, error } = await supabase
@@ -1982,7 +1982,7 @@ export async function approveLcpMoveOutRequest(id: string, moveOutDate: string):
   return data as ApproveMoveOutResult;
 }
 
-// ── Program fee payments (Audrey's log) ─────────────────────────────────────────
+// ── Program fee payments (the Resident Services Coordinator's log) ─────────────────────────────────────────
 
 export async function fetchAllProgramFeePayments(): Promise<Pick<ProgramFeePayment, 'family_id' | 'paid_date'>[]> {
   const { data, error } = await supabase.from('lcp_program_fee_payments').select('family_id, paid_date');

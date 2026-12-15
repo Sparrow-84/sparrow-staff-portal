@@ -246,7 +246,7 @@ function NoteList({
 // React treats that as a different component type between renders, so it
 // unmounted and remounted the DOM every single keystroke -- and since the
 // title input has autoFocus, that remount yanked focus back to the title
-// field after every letter typed in the description. LCP staff hit this
+// field after every letter typed in the description. The LCP Director hit this
 // 2026-10-20ish ("I have to move the cursor from the title for every letter
 // I edit"). Fixed by hoisting this out so its identity stays stable across
 // IdeasTab's re-renders -- everything it used to close over is now explicit

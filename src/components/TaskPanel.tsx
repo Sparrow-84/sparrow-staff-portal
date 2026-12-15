@@ -368,7 +368,7 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
   // Guard against silently discarding a typed-but-unsaved task: clicking the
   // backdrop or the ✕ used to close the panel with no warning, so a title
   // typed in and then dismissed (intentionally or by stray click) vanished
-  // with no trace — exactly what Bethany reported as tasks "not saving."
+  // with no trace — exactly what the Partnerships Coordinator reported as tasks "not saving."
   function requestClose() {
     if (!readOnly && title.trim() && (!task || title.trim() !== task.title)) {
       if (!window.confirm('Discard this unsaved task?')) return;

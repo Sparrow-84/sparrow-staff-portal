@@ -176,7 +176,8 @@ export function CommsProductionCalendar({ profiles, onOpenVolunteerNeed }: { pro
   const ownerProfiles = profiles.filter(
     (p) => (p.department === 'partnerships' || p.partnerships_access) && p.department !== 'exec',
   );
-  const bethanyId = profiles.find((p) => p.full_name.toLowerCase().startsWith('bethany'))?.id ?? null;
+  // Default milestone owner: the Partnerships Coordinator (the Partnerships department staff member).
+  const coordinatorId = profiles.find((p) => p.department === 'partnerships' && p.active)?.id ?? null;
 
   useEffect(() => {
     const years = new Set([visibleYear]);
@@ -189,7 +190,7 @@ export function CommsProductionCalendar({ profiles, onOpenVolunteerNeed }: { pro
       const rows = (await Promise.all(Array.from(years).map((y) => fetchComms(y)))).flat();
       if (cancelled) return;
       setComms(rows);
-      await seedMilestonesForComms(rows, bethanyId);
+      await seedMilestonesForComms(rows, coordinatorId);
       const milestones = await fetchMilestones(rows.map((r) => r.id));
       if (cancelled) return;
       const grouped: Record<string, PartnershipCommsMilestone[]> = {};
@@ -199,7 +200,7 @@ export function CommsProductionCalendar({ profiles, onOpenVolunteerNeed }: { pro
 
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibleYear, visibleMonth, bethanyId]);
+  }, [visibleYear, visibleMonth, coordinatorId]);
 
   const windows = useMemo(
     () => comms.flatMap((c) => windowsFor(c, milestonesByComm[c.id] ?? [])),

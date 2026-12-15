@@ -27,7 +27,7 @@ export interface ChatMessage {
   voice_url: string | null;
   voice_duration: number | null;
   image_url: string | null;
-  // Added by migration 0054 — null-safe until Byron runs it
+  // Added by migration 0054 — null-safe until the Systems Admin runs it
   reply_to_id: string | null;
   edited_at: string | null;
   created_at: string;
@@ -57,7 +57,7 @@ export function conversationLabel(c: ChatConversation): string {
   return c.title?.trim() || 'Group chat';
 }
 
-/** Initials for an avatar chip, e.g. "Susanna Basden" → "SB". */
+/** Initials for an avatar chip, e.g. "Sam Rivera" → "SR". */
 export function initials(name: string | null | undefined): string {
   if (!name) return '?';
   const parts = name.trim().split(/\s+/);

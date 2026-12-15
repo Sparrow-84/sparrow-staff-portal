@@ -642,7 +642,7 @@ function RemovalRow({
 // ── Already on record (read-only) ─────────────────────────────────────────
 // Lets staff check "is this already on the list?" before adding something,
 // without the Asset Register (ops only). Collapsed by default so the sheet
-// stays as simple as before (Raymond's request, 2026-11-24). The Log removal
+// stays as simple as before (the TOC Groundskeeper's request, 2026-11-24). The Log removal
 // dropdown still lists the same items; leave it alone, staff were told to use
 // it as a workaround before this existed.
 
@@ -725,7 +725,7 @@ export function MonthlySubmissionForm({
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   // Set when someone presses Submit with a section still empty. Outlines the
-  // empty section's add box in red to point them at it (Susanna, 2026-11-14:
+  // empty section's add box in red to point them at it (the Operations Manager, 2026-11-14:
   // no "done/resolved" label once a section has one item, since more may
   // still need adding; only point at what's missing when they try to submit).
   const [triedSubmit, setTriedSubmit] = useState(false);
@@ -1062,7 +1062,7 @@ export function MonthlySubmissionForm({
               ? `You're submitting this for ${role.submitterName}. Once submitted, the sheet is locked and goes to the review list.`
               : isOps
               ? 'Once submitted, the sheet is locked and goes to the review list.'
-              : 'Once submitted, your sheet is locked and sent to Susanna for review.'}
+              : 'Once submitted, your sheet is locked and sent to the Operations Manager for review.'}
           </p>
         </div>
       )}

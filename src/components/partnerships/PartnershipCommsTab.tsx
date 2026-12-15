@@ -59,12 +59,13 @@ export function PartnershipCommsTab({ profiles }: { profiles: Profile[] }) {
   const [newMilestoneLabel, setNewMilestoneLabel] = useState<Record<string, string>>({});
   const [newMilestoneDate, setNewMilestoneDate] = useState<Record<string, string>>({});
 
-  // Same standing-owner exclusion used everywhere else in the room — Andrew is never a
+  // Same standing-owner exclusion used everywhere else in the room — the Executive Director is never a
   // selectable milestone owner beyond his one-time major-donor call.
   const ownerProfiles = profiles.filter(
     (p) => (p.department === 'partnerships' || p.partnerships_access) && p.department !== 'exec',
   );
-  const bethanyId = profiles.find((p) => p.full_name.toLowerCase().startsWith('bethany'))?.id ?? null;
+  // Default milestone owner: the Partnerships Coordinator (the Partnerships department staff member).
+  const coordinatorId = profiles.find((p) => p.department === 'partnerships' && p.active)?.id ?? null;
   const ownerColors = useMemo(() => assignAvatarColors(profiles), [profiles]);
 
   useEffect(() => {
@@ -77,9 +78,9 @@ export function PartnershipCommsTab({ profiles }: { profiles: Profile[] }) {
         const notes: Record<string, string> = {};
         for (const r of rows) notes[r.id] = r.notes ?? '';
         setNotesById(notes);
-        // Every milestone defaults to Bethany — she reassigns individual ones (e.g. to
+        // Every milestone defaults to the Partnerships Coordinator — she reassigns individual ones (e.g. to
         // the Partnerships Manager, or back to Unassigned) from the row below afterward.
-        await seedMilestonesForComms(rows, bethanyId);
+        await seedMilestonesForComms(rows, coordinatorId);
         const milestones = await fetchMilestones(rows.map((r) => r.id));
         const grouped: Record<string, PartnershipCommsMilestone[]> = {};
         for (const m of milestones) {
@@ -89,7 +90,7 @@ export function PartnershipCommsTab({ profiles }: { profiles: Profile[] }) {
       })
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, [year, bethanyId]);
+  }, [year, coordinatorId]);
 
   useEffect(() => {
     syncNewsletterReminderTasks().catch(console.error);

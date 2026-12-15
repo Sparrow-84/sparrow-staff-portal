@@ -6,14 +6,14 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 //
 // 2026-07-30: verified field names + amount units against a real test
 // `transaction.succeeded` event sent from Givebutter's dashboard (see
-// commit history / [[byron-pending-items]] for the actual payload). `amount`
+// commit history / the Systems Admin's pending list for the actual payload). `amount`
 // confirmed to arrive in **dollars**, not cents (a 100-unit amount carried a
 // 2.9-unit fee — exactly 2.9%, a normal card-processing rate; would be an
 // absurd 290% fee if amount were cents). Donor identity fields are flat on
 // `data` (first_name/last_name/email), not nested under a `giver` object as
 // originally guessed.
 //
-// 2026-07-30: JWT blocker resolved — Byron turned off Supabase's platform
+// 2026-07-30: JWT blocker resolved — the Systems Admin turned off Supabase's platform
 // "Enforce JWT Verification" for this function, so it now actually receives
 // requests. That surfaced a second bug: this file originally guessed
 // Givebutter signs webhooks the common way (HMAC-SHA256 of the raw body,

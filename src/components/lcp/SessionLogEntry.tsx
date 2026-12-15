@@ -169,7 +169,7 @@ export function SessionLogEntry({
   // "No curriculum tonight" -- for a guest speaker, holiday, special program,
   // etc. where the group met but the regular curriculum wasn't covered at
   // all. Previously the only option was to pick SOME real session, which
-  // misrepresented what actually happened (Audrey found this 2026-10-19,
+  // misrepresented what actually happened (the Resident Services Coordinator found this 2026-10-19,
   // Oct 8's guest-speaker night). Always reversible via "Pick a session"
   // below, same as any other correction.
   async function markNoCurriculumTonight() {
@@ -217,7 +217,7 @@ export function SessionLogEntry({
       : families;
 
   // ── attendance ────────────────────────────────────────────────────
-  // Starts empty rather than defaulting everyone to on-time -- per Susanna,
+  // Starts empty rather than defaulting everyone to on-time -- per the Operations Manager,
   // that default let two staff each assume the other had already checked
   // attendance, so a real late arrival went unmarked. Leaving it blank makes
   // "nobody's recorded this yet" visibly obvious. See the required-field
@@ -553,7 +553,7 @@ export function SessionLogEntry({
 
   // Filed as a special event (no curriculum tonight) -- nothing to advance,
   // so this just confirms it and lets you leave, rather than falling through
-  // to the full editing form again (that was the actual bug Audrey hit: the
+  // to the full editing form again (that was the actual bug the Resident Services Coordinator hit: the
   // only way to express "we didn't do curriculum tonight" was to force-pick
   // a real session, since this state had no dedicated screen of its own).
   if (filed && isThursday && !sessionToTeach) {

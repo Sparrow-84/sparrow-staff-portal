@@ -4,7 +4,7 @@ import { supabase } from './supabase';
 // Schema: migration 0238_lcp_intake_signwell.sql. Edge functions:
 // signwell-intake-send / signwell-intake-link / signwell-intake-webhook.
 // Every fetch degrades to "nothing yet" if 0238 hasn't been applied, so the
-// LCP room keeps working before Byron runs it.
+// LCP room keeps working before the Systems Admin runs it.
 
 export type IntakeStatus =
   | 'sending'

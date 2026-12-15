@@ -43,7 +43,7 @@ export function LcpProgress({
     }
   }
 
-  // Session-specific correction -- e.g. LCP staff clicked "Not yet" by mistake
+  // Session-specific correction -- e.g. the LCP Director clicked "Not yet" by mistake
   // on a Thursday and the group actually did finish. Mirrors exactly what
   // a normal Thursday advance does (position + every family's own tracker),
   // just triggered manually instead of from that night's filing.

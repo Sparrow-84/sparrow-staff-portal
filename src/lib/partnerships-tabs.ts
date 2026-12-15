@@ -189,7 +189,7 @@ function buildCommsForYear(year: number): Omit<PartnershipComm, 'id' | 'created_
 
   // TSM: always the 2nd Thursday of the month. Sparrow Spotlight: always the 4th Thursday.
   // Both move 2 days earlier (to that week's Tuesday) if they'd otherwise land on a
-  // recognized holiday -- Susanna's rule, so November Spotlight (which would always hit
+  // recognized holiday -- the Operations Manager's rule, so November Spotlight (which would always hit
   // Thanksgiving, by definition the 4th Thursday of November) lands 2 days before it instead.
   const spotlightComms: Omit<PartnershipComm, 'id' | 'created_at' | 'updated_at'>[] = MONTH_NAMES.map((name, m) => ({
     year, comm_type: 'sparrow_spotlight' as const, title: `The Sparrow Spotlight — ${name}`,
@@ -283,7 +283,7 @@ export async function seedCommsForYear(year: number): Promise<void> {
 // One fixed rule, the same on the comms tab, on Partnerships Home and in the owner's tasks:
 // a piece that isn't started yet comes up two weeks before its publish date, or 60 days
 // before for the pieces that need writers lined up early (the Christmas TSM greeting from
-// the Executive Director and Director of LCP, Christmas cards, and the Annual Report's
+// The Executive Director and Director of LCP, Christmas cards, and the Annual Report's
 // leadership letters). Marking it In progress clears it.
 export const NEWSLETTER_HEADS_UP_DAYS = 14;
 export const NEWSLETTER_EARLY_HEADS_UP_DAYS = 60;
@@ -390,7 +390,7 @@ function referenceDateForMilestones(comm: PartnershipComm): string {
 
 /**
  * Seeds the default production milestones for any TSM or Sparrow Spotlight comm that
- * doesn't have them yet, defaulting every one to defaultOwnerId (Bethany) — she reassigns
+ * doesn't have them yet, defaulting every one to defaultOwnerId (the Partnerships Coordinator) — she reassigns
  * individual ones (e.g. to the Partnerships Manager, or back to Unassigned for "Contributor
  * content due") afterward, or adds/removes milestones entirely via createMilestone/
  * deleteMilestone. Comm types with no template (Annual Report, Giving Tuesday, Christmas

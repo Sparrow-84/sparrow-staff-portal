@@ -110,7 +110,7 @@ export function AddItemPanel({
             id="ai-desc"
             value={form.description}
             onChange={(e) => { set({ description: e.target.value }); clear('ai-desc'); }}
-            placeholder='e.g. "Dell Laptop (Andrew)"'
+            placeholder='e.g. "Dell Laptop (Executive Director)"'
             className={fieldClass('ai-desc')}
           />
           {fieldError('ai-desc') && <p className="mt-1 text-xs text-priority-p1">{fieldError('ai-desc')}</p>}

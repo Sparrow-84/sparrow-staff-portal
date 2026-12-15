@@ -55,7 +55,7 @@ export async function updatePrayerVolunteerNotes(id: string, notes: string | nul
 }
 
 /**
- * Staff-set "pause" — when a volunteer gives a heads-up (prompted or not), Bethany sets this
+ * Staff-set "pause" — when a volunteer gives a heads-up (prompted or not), the Partnerships Coordinator sets this
  * to whatever date they expect to be back (any date is fine; there's no minimum). While set,
  * the automatic missed-month ladder in PrayerMeetingTab is suppressed entirely. Two months
  * after this date, if they still haven't attended, one follow-up check-in task fires — see
@@ -179,7 +179,7 @@ export async function moveOffPrayerTeam(v: Pick<PrayerVolunteer, 'id' | 'partner
 
 /**
  * One door: Directory (partners with the Volunteer → Prayer sub-category) is the only place
- * Bethany manages who's a prayer volunteer. This mirrors that into the roster the meeting
+ * The Partnerships Coordinator manages who's a prayer volunteer. This mirrors that into the roster the meeting
  * attendance log actually points at (migration 0043's prayer_volunteers.partner_id link,
  * previously optional and unused) — every active, Prayer-tagged partner gets a roster row
  * (created or refreshed); anyone who's lost the tag or gone inactive drops off the *active*
@@ -190,7 +190,7 @@ export async function moveOffPrayerTeam(v: Pick<PrayerVolunteer, 'id' | 'partner
  *
  * Someone taken off prayer whose record is now an empty Volunteer (no other category, no
  * other volunteer kind) gets their Directory record archived, the same as "Move off prayer
- * team" does, so no empty record is left cluttering the Directory (Susanna, 2026-11-06).
+ * team" does, so no empty record is left cluttering the Directory (the Operations Manager, 2026-11-06).
  */
 export async function syncPrayerVolunteersFromDirectory(): Promise<void> {
   // "Prayer" is a Volunteer sub-category (migration 0207), on any record that's a Volunteer.

@@ -339,7 +339,7 @@ export async function fetchDonations(partnerId: string): Promise<Donation[]> {
 /**
  * Auto-patch donor_tier to 'lapsed' for any donor whose last gift was 12+ months ago
  * and who isn't already marked 'major'. Called on room load alongside other sync tasks
- * so Bethany never has to manually set a tier to lapsed — it just happens.
+ * so the Partnerships Coordinator never has to manually set a tier to lapsed — it just happens.
  */
 export async function syncLapsedDonorTiers(
   partners: Partner[],

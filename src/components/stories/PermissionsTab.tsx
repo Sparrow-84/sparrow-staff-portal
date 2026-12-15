@@ -7,7 +7,7 @@ import { currentConsentFor, isClearedToPublish, type StoryLayer2Consent, type St
 // consents) and the same currentConsentFor()/isClearedToPublish() helpers the
 // rest of this room already relies on -- no new fetch, no new business logic.
 // See also FamilyDetailPanel's Consent tab (migration 0184) for the per-family
-// version of this same idea, which LCP staff reach for more often day-to-day;
+// version of this same idea, which the LCP Director reaches for more often day-to-day;
 // this table is the companion "everyone at once" view.
 
 interface Props {

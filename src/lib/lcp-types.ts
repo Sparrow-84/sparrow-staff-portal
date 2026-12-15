@@ -470,7 +470,7 @@ export const MONDAY_BUCKET_LABEL: Record<MondayBucket, string> = {
 };
 
 export const MONDAY_BUCKET_DESCRIPTION: Record<MondayBucket, string> = {
-  finance:     "Andrew's budget & savings check-in",
+  finance:     "Executive Director's budget & savings check-in",
   life_skills: 'Goal-setting across life areas',
   mentoring:   'Heart-level conversation',
 };

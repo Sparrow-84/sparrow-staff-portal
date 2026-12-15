@@ -150,7 +150,7 @@ export function byProgramName(a: Pick<ResidentService, 'name' | 'provider_name' 
 
 const DAY_START = /^(mon|tue|wed|thu|fri|sat|sun|weekday|weekend|holiday)/i;
 
-/** Hours, one line each, so different days stack instead of running together. Audrey can
+/** Hours, one line each, so different days stack instead of running together. The Resident Services Coordinator can
  *  type each day on its own line, or "Mon 9-6, Tues 11-2" -- a comma splits only when the
  *  part before it has a time in it and the part after starts with a day, so "Mon, Wed, Fri
  *  9-5" stays on one line. Display only: the saved text is never changed. */

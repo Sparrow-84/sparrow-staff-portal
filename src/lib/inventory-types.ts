@@ -234,7 +234,7 @@ export interface InvAddition {
   edited_by_profile?: { id: string; full_name: string } | null;
 }
 
-/** "Added by Andrew · Nov 14 · Edited by Raymond · Nov 15" for an
+/** "Added by [name] · Nov 14 · Edited by [name] · Nov 15" for an
  *  addition/removal. Either half is left out when it wasn't recorded
  *  (entries from before migration 0228 have neither). */
 export function addedByLabel(entry: {
@@ -302,7 +302,7 @@ export function displayAdditionCost(entry: Pick<InvAddition, 'cost' | 'cost_basi
 }
 
 // ── Which month's sheet is open ───────────────────────────────────────────
-// Rule (Susanna, 2026-12-02): each location has one open sheet at a time,
+// Rule (the Operations Manager, 2026-12-02): each location has one open sheet at a time,
 // the oldest month that hasn't been submitted. The next month doesn't open
 // until that one is in. If November is still a draft (or never started) on
 // Dec 10, the sheet is November's, and December opens once November is

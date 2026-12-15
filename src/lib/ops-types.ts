@@ -1,5 +1,5 @@
 // Operations Room (System 2) — staff-management types.
-// Mirrors supabase/migrations/0012_operations.sql. Access tier (ops_access) = Andrew,
+// Mirrors supabase/migrations/0012_operations.sql. Access tier (ops_access) = the Executive Director,
 // Operations access; none of this is ever visible to the staff member it's about — except
 // a new hire seeing their own onboarding checklist.
 

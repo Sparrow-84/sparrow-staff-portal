@@ -199,7 +199,7 @@ export function LcpHome({
     setJustPrepped(null);
   }
 
-  // Takes LCP staff straight to the family's own General Info tab -- that's
+  // Takes the LCP Director straight to the family's own General Info tab -- that's
   // where Home Unit/move-in date actually live and can be fixed. Previously
   // this sent her to the Twin Oaks room instead (where the question came
   // from), which only shows a read-only request preview + a notes box --

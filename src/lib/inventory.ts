@@ -29,7 +29,7 @@ const SUB_DETAIL_COLS = `
 
 // Pre-0228 shape (no created_by column yet). Used as a fallback so the
 // inventory forms keep working in the window between this code deploying
-// and Byron running migration 0228. Safe to delete once 0228 is confirmed.
+// and the Systems Admin running migration 0228. Safe to delete once 0228 is confirmed.
 const SUB_DETAIL_COLS_PRE_0228 = `
   *,
   location:inv_locations(${LOC_COLS}),
@@ -85,7 +85,7 @@ export async function fetchMyLocations(isOps = false): Promise<MyLocationAssignm
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return [];
 
-  // Ops users (Susanna, Andrew) can log items on any location's list, so
+  // Ops users (the Operations Manager, the Executive Director) can log items on any location's list, so
   // "My Inventory" shows them every location, once each. Their own
   // designated-submitter flag still comes from their assignment rows.
   if (isOps) {
@@ -416,7 +416,7 @@ export async function submitForReview(id: string): Promise<void> {
 
 /** Whether the current user is the one who submits this location's sheet,
  *  plus the designated submitter's first name when it's someone else.
- *  Rule (Susanna, 2026-11-14): only the designated submitter gets the
+ *  Rule (the Operations Manager, 2026-11-14): only the designated submitter gets the
  *  Submit button; everyone else who can open the sheet (other assigned
  *  staff, ops) can add items, which the submitter then sees. If a location
  *  has no designated submitter yet, anyone assigned to it can submit so the
@@ -436,7 +436,7 @@ export async function fetchSubmitRole(
   if (owner) {
     const isMe = owner.user_id === user?.id;
     const name = owner.user?.full_name ? String(owner.user.full_name).split(' ')[0] : null;
-    // Ops can submit anyone's sheet (Susanna, 2026-12-02: staff on
+    // Ops can submit anyone's sheet (the Operations Manager, 2026-12-02: staff on
     // vacation, or who never submit). submitterName is still returned so
     // the form can say whose behalf it's submitted on.
     return { canSubmit: isMe || isOps, submitterName: isMe ? null : name };
@@ -764,7 +764,7 @@ export async function fetchRecentFlips(limit = 10): Promise<InvHouseFlip[]> {
  *  working without it. */
 function flipError(message: string): Error {
   if (/column .* does not exist|schema cache|violates not-null|null value in column|invalid input value for enum/i.test(message)) {
-    return new Error('This part of house flips needs a database update (migration 0244) that hasn’t been run yet. Ask Byron, then try again.');
+    return new Error('This part of house flips needs a database update (migration 0244) that hasn’t been run yet. Ask the Systems Admin, then try again.');
   }
   return new Error(message);
 }

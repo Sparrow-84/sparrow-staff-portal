@@ -226,7 +226,7 @@ export function PartnershipsRoom() {
 
   // Search matches a partner's name OR any of their assigned Interest labels — so typing
   // "kids" surfaces everyone tagged with a "Kids" interest even if their name doesn't
-  // contain "kids" (Andrew's targeted-outreach use case, e.g. a playground announcement).
+  // contain "kids" (the Executive Director's targeted-outreach use case, e.g. a playground announcement).
   function matchesSearch(p: Partner, q: string): boolean {
     if (p.name.toLowerCase().includes(q)) return true;
     return (interestMap.get(p.id) ?? []).some((i) => i.label.toLowerCase().includes(q));

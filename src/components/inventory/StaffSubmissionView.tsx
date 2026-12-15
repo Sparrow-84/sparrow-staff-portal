@@ -277,7 +277,7 @@ function LocationCard({
               </div>
               <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
                 {currentSub.status === 'draft'     && 'Continue filling out your sheet'}
-                {currentSub.status === 'submitted' && 'Awaiting review by Susanna'}
+                {currentSub.status === 'submitted' && 'Awaiting review by the Operations Manager'}
                 {currentSub.status === 'approved'  && 'Approved — no action needed'}
               </p>
             </div>

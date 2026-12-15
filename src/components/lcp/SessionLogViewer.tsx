@@ -37,7 +37,7 @@ export function SessionLogViewer({ log, families, phases, onBack, onChanged, onO
   // session_id the live entry screen uses. Previously this read-only view
   // showed no sign of either, so looking back later gave no way to tell
   // "Session 19" from "guest speaker night" apart from whatever ended up in
-  // the group note. Susanna asked for this 2026-10-19.
+  // the group note. The Operations Manager asked for this 2026-10-19.
   const pinnedSession = log.session_type === 'thursday_group' ? findSessionById(phases, log.session_id) : null;
   const [notes, setNotes] = useState<StaffNote[]>([]);
   const [groupNote, setGroupNote] = useState(log.group_note ?? '');

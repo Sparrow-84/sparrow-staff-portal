@@ -358,7 +358,7 @@ export function PartnerTableView({
   donorStatMap?: Map<string, DonorStat>;
   interestMap?: Map<string, PartnershipInterest[]>;
 }) {
-  // Exec is excluded even if flagged with partnerships_access — Andrew's only role in this
+  // Exec is excluded even if flagged with partnerships_access — the Executive Director's only role in this
   // room is the one-time major-donor call task; he should never be a selectable standing owner.
   const ownerProfiles = profiles.filter(
     (p) => (p.department === 'partnerships' || p.partnerships_access) && p.department !== 'exec',

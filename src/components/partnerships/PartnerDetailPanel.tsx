@@ -221,8 +221,8 @@ export function PartnerDetailPanel({
   // Everyone reads every note; each person edits/deletes only their own (older notes with no
   // logger recorded stay editable). Matches the 0199 touchpoint policies.
   const canEditTouchpoint = (t: Touchpoint) => isAdmin || !t.logged_by || t.logged_by === currentUserId;
-  // Standing ownership map: Bethany (dept=partnerships) + anyone explicitly granted room
-  // access. Exec is excluded even if flagged with partnerships_access — Andrew's only role
+  // Standing ownership map: the Partnerships Coordinator (dept=partnerships) + anyone explicitly granted room
+  // access. Exec is excluded even if flagged with partnerships_access — the Executive Director's only role
   // here is the one-time major-donor call task; he should never appear as a selectable
   // standing owner.
   const ownerProfiles = profiles.filter(

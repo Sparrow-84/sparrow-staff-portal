@@ -15,7 +15,7 @@ import { NotesConflict } from '../partnerships/NotesConflict';
 /**
  * "Organization info": the organization's Directory record as Resident Services sees it --
  * phone, email, website, addresses, contacts and notes -- with ONE Edit button and ONE Save
- * for all of it (decided 2026-12-08: Audrey couldn't tell where editing lived, and a single
+ * for all of it (decided 2026-12-08: the Resident Services Coordinator couldn't tell where editing lived, and a single
  * Save means nothing is left half-saved). Removing an address or contact also waits for Save;
  * Cancel undoes everything. Notes are shared with Partnerships, so their save checks nobody
  * else changed them meanwhile (saveNotesIfUnchanged).

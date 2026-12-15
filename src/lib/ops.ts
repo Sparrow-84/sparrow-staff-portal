@@ -14,7 +14,7 @@ import type {
   Touchpoint,
 } from './ops-types';
 
-// All reads/writes are gated by RLS to the ops tier (has_ops_access(): Andrew, Susanna,
+// All reads/writes are gated by RLS to the ops tier (has_ops_access(): the Executive Director, the Operations Manager,
 // Operations access) — except a new hire's own onboarding checklist, which their own client can read.
 
 // ── Notes ────────────────────────────────────────────────────────────

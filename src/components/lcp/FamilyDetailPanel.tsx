@@ -1337,8 +1337,8 @@ function GoalsTab({
 }
 
 // ── Program fee ──────────────────────────────────────────────────────
-// Digitizes Audrey's paper log: a running payment log (date, amount, method,
-// comment). Deliberately no totals or balance-owed math — Audrey wants a
+// Digitizes the Resident Services Coordinator's paper log: a running payment log (date, amount, method,
+// comment). Deliberately no totals or balance-owed math — the Resident Services Coordinator wants a
 // plain record, not calculations. Home/program-date fields live on General Info.
 function ProgramFeeTab({
   family,

@@ -129,7 +129,7 @@ export function MondaySessionPanel({
   const [bucketSaveError, setBucketSaveError] = useState<string | null>(null);
 
   // Visibility only -- "is this bucket wrapped up for tonight" -- never a
-  // lock. Lets LCP staff see who's finished without asking.
+  // lock. Lets the Executive Director, Resident Services Coordinator and LCP Director see who's finished without asking.
   const [bucketStatus, setBucketStatusState] = useState<
     Record<MondayBucket, { completedBy: string | null; completedAt: string | null }>
   >({
@@ -168,7 +168,7 @@ export function MondaySessionPanel({
       if (cancelled) return;
 
       // Left unset (not defaulted to 'on_time') for anyone without a real
-      // attendance row yet -- per Susanna, defaulting everyone to on-time
+      // attendance row yet -- per the Operations Manager, defaulting everyone to on-time
       // let two staff each assume the other had already checked attendance,
       // so a real late arrival went unmarked. Leaving it blank makes "nobody
       // has recorded this yet" visibly obvious instead of silently correct-
@@ -274,7 +274,7 @@ export function MondaySessionPanel({
 
     if (current === UNKNOWN_VOUCHER) {
       setVoucherError(
-        "Can't undo this one automatically — it was awarded before this fix (or on a previous visit) and the exact record can't be identified safely. Ask Byron to remove it directly if it was a mistake.",
+        "Can't undo this one automatically — it was awarded before this fix (or on a previous visit) and the exact record can't be identified safely. Ask the Systems Admin to remove it directly if it was a mistake.",
       );
       return;
     }
@@ -301,7 +301,7 @@ export function MondaySessionPanel({
   //
   // requireConfirm controls whether edits to a note that ALREADY has saved
   // content are allowed to autosave. Autosave (the debounced effect below)
-  // always passes true -- per Susanna, once a note has real saved text,
+  // always passes true -- per the Operations Manager, once a note has real saved text,
   // every further edit to it (typo fix or full rewrite, not just clearing
   // it) needs an explicit Save click, since that's what best protects
   // session notes from an accidental change going out unnoticed. A brand
