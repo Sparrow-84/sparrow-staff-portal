@@ -1,3 +1,5 @@
+import { ProgramVolunteers } from '@/components/volunteers/ProgramVolunteers';
+import { ProgramVolunteerCard } from '@/components/volunteers/VolunteerHomeCards';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { RoomSopsButton } from '@/components/documents/RoomSops';
@@ -85,7 +87,7 @@ export function TwinOaksRoom() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [tab, setTab] = useState<'property' | 'residents' | 'workorders' | 'notices' | 'incidents' | 'archive' | 'calendar'>('property');
+  const [tab, setTab] = useState<'property' | 'residents' | 'workorders' | 'notices' | 'incidents' | 'archive' | 'calendar' | 'volunteers'>('property');
   const [viewMode, setViewMode] = useState<'grid' | 'map'>('grid');
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
   const [lotOpen, setLotOpen] = useState(false);
@@ -259,6 +261,7 @@ export function TwinOaksRoom() {
             { key: 'notices',    label: 'Notices' },
             ...(canManage ? [{ key: 'incidents', label: 'Incidents' }, { key: 'archive', label: 'Archive' }] : []),
             { key: 'calendar', label: 'Calendar' },
+            { key: 'volunteers', label: 'Volunteers' },
           ] as { key: typeof tab; label: string }[]
         ).map(({ key, label }) => (
           <button
@@ -273,7 +276,10 @@ export function TwinOaksRoom() {
         ))}
       </div>
 
-      {tab === 'calendar' ? (
+      {tab !== 'volunteers' && <ProgramVolunteerCard program="toc" onOpen={() => setTab('volunteers')} />}
+      {tab === 'volunteers' ? (
+        <div className="mt-6"><ProgramVolunteers program="toc" /></div>
+      ) : tab === 'calendar' ? (
         <div className="mt-6">
           <DeptCalendar department="toc" />
         </div>

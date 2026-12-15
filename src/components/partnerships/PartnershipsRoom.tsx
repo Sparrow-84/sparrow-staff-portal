@@ -30,6 +30,8 @@ import { PartnershipSocialTab } from './PartnershipSocialTab';
 import { PartnershipEventsTab } from './PartnershipEventsTab';
 import { markConnectionMoved, type PartnershipConnection } from '@/lib/partnerships-tabs';
 import { PrayerMeetingTab } from './PrayerMeetingTab';
+import { VolunteersTab } from '@/components/volunteers/VolunteersTab';
+import { PartnershipsVolunteerCard } from '@/components/volunteers/VolunteerHomeCards';
 import { CommsProductionCalendar } from './CommsProductionCalendar';
 
 const PARTNERSHIPS_TOUR_STEPS: TourStep[] = [
@@ -71,7 +73,7 @@ const PARTNERSHIPS_TOUR_STEPS: TourStep[] = [
   },
 ];
 
-type Tab = 'home' | 'directory' | 'comms' | 'collateral' | 'social' | 'events' | 'prayer' | 'calendar';
+type Tab = 'home' | 'directory' | 'comms' | 'collateral' | 'social' | 'events' | 'prayer' | 'volunteers' | 'calendar';
 type View = 'table' | 'tile';
 type Filter = 'all' | 'archived' | PartnerType;
 
@@ -84,6 +86,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'social', label: 'Social Media' },
   { key: 'events', label: 'Events' },
   { key: 'prayer', label: 'Prayer Team' },
+  { key: 'volunteers', label: 'Volunteers' },
 ];
 
 const FILTERS: { key: Filter; label: string }[] = [
@@ -301,7 +304,7 @@ export function PartnershipsRoom() {
     : null;
 
   return (
-    <div className={`mx-auto px-4 py-8 sm:px-6 ${['directory', 'events', 'collateral', 'social', 'calendar'].includes(activeTab) ? 'max-w-[1800px]' : 'max-w-4xl'}`}>
+    <div className={`mx-auto px-4 py-8 sm:px-6 ${['directory', 'events', 'collateral', 'social', 'calendar', 'volunteers'].includes(activeTab) ? 'max-w-[1800px]' : 'max-w-4xl'}`}>
       <RoomTour steps={PARTNERSHIPS_TOUR_STEPS} open={tourOpen} onDismiss={dismissTour} />
       {/* Room header */}
       <div className="flex items-start justify-between gap-4">
@@ -347,6 +350,7 @@ export function PartnershipsRoom() {
       {/* Tab content */}
       {activeTab !== 'directory' && (
         <div className="mt-6">
+          {activeTab === 'home' && <PartnershipsVolunteerCard className="mb-6" onOpen={() => setActiveTab('volunteers')} />}
           {activeTab === 'home' && (
             <PartnershipsHomeTab
               profiles={profiles}
@@ -362,6 +366,7 @@ export function PartnershipsRoom() {
             <PartnershipEventsTab key={eventsTabKey} onBecomePartner={addConnectionToDirectory} />
           )}
           {activeTab === 'prayer' && <PrayerMeetingTab />}
+          {activeTab === 'volunteers' && <VolunteersTab onOpenPartner={openPartner} />}
           {activeTab === 'calendar' && (
             <div>
               <CommsProductionCalendar profiles={profiles} />

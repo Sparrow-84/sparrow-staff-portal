@@ -61,6 +61,8 @@ import { DeptCalendar } from '@/components/calendar/DeptCalendar';
 import { LcpProgress } from './LcpProgress';
 import { PhaseProgressBar } from './PhaseProgressBar';
 import { LcpHome } from './LcpHome';
+import { ProgramVolunteers } from '@/components/volunteers/ProgramVolunteers';
+import { ProgramVolunteerCard } from '@/components/volunteers/VolunteerHomeCards';
 import { LcpImpactReport } from './LcpImpactReport';
 
 const LCP_TOUR_STEPS: TourStep[] = [
@@ -165,7 +167,7 @@ export function LcpRoom() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [tab, setTab] = useState<'home' | 'families' | 'progress' | 'session-log' | 'session-cal' | 'team-cal' | 'curriculum' | 'impact'>('home');
+  const [tab, setTab] = useState<'home' | 'families' | 'progress' | 'session-log' | 'session-cal' | 'team-cal' | 'curriculum' | 'impact' | 'volunteers'>('home');
   const [familiesView, setFamiliesView] = useState<'active' | 'past'>('active');
   const [pastFamilies, setPastFamilies] = useState<Family[]>([]);
   const [pastLoaded, setPastLoaded] = useState(false);
@@ -344,7 +346,7 @@ export function LcpRoom() {
 
       {/* Tabs */}
       <div className="mt-6 inline-flex flex-wrap rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-1 text-sm">
-        {(['home', 'families', 'progress', 'session-log', 'session-cal', 'team-cal', 'curriculum', 'impact'] as const)
+        {(['home', 'families', 'progress', 'session-log', 'session-cal', 'team-cal', 'curriculum', 'impact', 'volunteers'] as const)
           .filter((t) => t !== 'curriculum' || canEditCurriculum)
           .map((t) => (
           <button
@@ -363,7 +365,10 @@ export function LcpRoom() {
         ))}
       </div>
 
-      {tab === 'home' ? (
+      {tab === 'home' && <ProgramVolunteerCard program="lcp" onOpen={() => setTab('volunteers')} />}
+      {tab === 'volunteers' ? (
+        <div className="mt-6"><ProgramVolunteers program="lcp" /></div>
+      ) : tab === 'home' ? (
         <LcpHome
           families={families}
           homework={homework}
