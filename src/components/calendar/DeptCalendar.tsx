@@ -70,9 +70,12 @@ interface Props {
   /** How tall (px) to reserve for `weekOverlay`'s content for the given week. 0/undefined
    *  reserves nothing (the normal, every-other-caller case). */
   weekOverlayHeight?: (week: Date[]) => number;
+  /** Lets a room handle clicks on its own synced events (e.g. volunteer needs open the
+   *  Volunteers tab). Return true to skip the normal event panel. */
+  onEventClick?: (ev: CalendarEvent) => boolean;
 }
 
-export function DeptCalendar({ department, showEvents = true, extraToolbar, onMonthChange, weekOverlay, weekOverlayHeight }: Props) {
+export function DeptCalendar({ department, showEvents = true, extraToolbar, onMonthChange, weekOverlay, weekOverlayHeight, onEventClick }: Props) {
   const { profile } = useAuth();
   const today = new Date();
   const todayStr = localISO(today);
@@ -88,6 +91,7 @@ export function DeptCalendar({ department, showEvents = true, extraToolbar, onMo
   const [addOpen, setAddOpen] = useState(false);
   const [addDate, setAddDate] = useState(todayStr);
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
+  const openEvent = (ev: CalendarEvent) => { if (onEventClick?.(ev)) return; setDetailEvent(ev); };
   const [notesEvent, setNotesEvent] = useState<CalendarEvent | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
@@ -253,7 +257,7 @@ export function DeptCalendar({ department, showEvents = true, extraToolbar, onMo
                   {bars.map((bar, bi) => (
                     <button
                       key={`bar-${bi}`}
-                      onClick={() => setDetailEvent(bar.event)}
+                      onClick={() => openEvent(bar.event)}
                       onMouseEnter={(e) => setTooltip({ title: bar.event.title, sub: bar.event.label?.name ?? KIND_LABEL[bar.event.kind], x: e.clientX, y: e.clientY })}
                       onMouseLeave={() => setTooltip(null)}
                       style={{
@@ -305,7 +309,7 @@ export function DeptCalendar({ department, showEvents = true, extraToolbar, onMo
                             {shown.map((ev) => (
                               <button
                                 key={ev.id}
-                                onClick={() => setDetailEvent(ev)}
+                                onClick={() => openEvent(ev)}
                                 onMouseEnter={(e) => setTooltip({ title: ev.title, sub: ev.label?.name ?? KIND_LABEL[ev.kind], time: ev.all_day ? undefined : shortTime(ev.starts_at), x: e.clientX, y: e.clientY })}
                                 onMouseLeave={() => setTooltip(null)}
                                 className={`flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-[10px] font-medium leading-tight transition hover:opacity-75 ${eventPillClass(ev)}`}

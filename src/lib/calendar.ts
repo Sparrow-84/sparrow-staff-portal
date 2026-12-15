@@ -144,7 +144,7 @@ export function toLocalTime(iso: string): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-export type CalendarKind = 'meeting' | 'closure' | 'holiday' | 'ooo' | 'lcp_session' | 'toc' | 'other' | 'birthday' | 'grant';
+export type CalendarKind = 'meeting' | 'closure' | 'holiday' | 'ooo' | 'lcp_session' | 'toc' | 'other' | 'birthday' | 'grant' | 'volunteer';
 
 export interface CalendarEvent {
   id: string;
@@ -185,6 +185,7 @@ export const KIND_PILL: Record<CalendarKind, string> = {
   other:       'bg-sparrow-gold text-sparrow-ink',
   birthday:    'bg-pink-500 text-white',
   grant:       'bg-orange-500 text-white',
+  volunteer:   'bg-teal-600 text-white',
 };
 
 export const KIND_LABEL: Record<CalendarKind, string> = {
@@ -197,6 +198,7 @@ export const KIND_LABEL: Record<CalendarKind, string> = {
   other:       'Org event',
   birthday:    'Birthday',
   grant:       'Grant',
+  volunteer:   'Volunteers',
 };
 
 /** Kinds available when creating an org-wide event. */

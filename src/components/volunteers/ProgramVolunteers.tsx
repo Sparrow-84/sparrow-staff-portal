@@ -16,6 +16,7 @@ import {
   type VolunteerProgram,
   type VolunteerRole,
 } from '@/lib/volunteers';
+import { NeedsSchedule } from './NeedsSchedule';
 
 function fmt(iso: string | null): string {
   if (!iso) return '';
@@ -28,7 +29,7 @@ const CHIP = {
   gray: 'bg-sparrow-mist text-sparrow-gray dark:bg-sparrow-dark-surface2 dark:text-sparrow-dark-gray',
 };
 
-export function ProgramVolunteers({ program, onChanged }: { program: string; onChanged?: () => void }) {
+export function ProgramVolunteers({ program, onChanged, initialSection = 'people' }: { program: string; onChanged?: () => void; initialSection?: 'people' | 'needs' }) {
   const [rows, setRows] = useState<ProgramVolunteer[] | null>(null);
   const [roles, setRoles] = useState<VolunteerRole[]>([]);
   const [prog, setProg] = useState<VolunteerProgram | null>(null);
@@ -61,6 +62,7 @@ export function ProgramVolunteers({ program, onChanged }: { program: string; onC
   const toMeet = useMemo(() => (rows ?? []).filter((r) => r.status === 'meeting'), [rows]);
   const roster = useMemo(() => (rows ?? []).filter((r) => r.status !== 'meeting'), [rows]);
   const label = prog?.label ?? 'This program';
+  const [section, setSection] = useState<'people' | 'needs'>(initialSection);
 
   if (loading) return <p className="py-6 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">Loading volunteers…</p>;
   if (rows === null) {
@@ -71,8 +73,29 @@ export function ProgramVolunteers({ program, onChanged }: { program: string; onC
     );
   }
 
+  const tabs = (
+    <div className="inline-flex rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-1 text-sm">
+      {([['people', 'People'], ['needs', 'Needs & schedule']] as const).map(([k, l]) => (
+        <button key={k} type="button" onClick={() => setSection(k)}
+          className={`rounded-md px-3 py-1 font-medium ${section === k ? 'bg-white dark:bg-sparrow-dark-surface shadow-sm' : 'text-sparrow-gray dark:text-sparrow-dark-gray'}`}>
+          {l}{k === 'people' && toMeet.length > 0 ? ` (${toMeet.length} to meet)` : ''}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (section === 'needs') {
+    return (
+      <div className="space-y-5">
+        {tabs}
+        <NeedsSchedule program={program} people={rows} roles={roles} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
+      {tabs}
       {error && <p className="text-sm text-priority-p1">{error}</p>}
 
       <section className="rounded-2xl border border-sparrow-gold/60 bg-white dark:bg-sparrow-dark-surface p-4 shadow-card sm:p-5">

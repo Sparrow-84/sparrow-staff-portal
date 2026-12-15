@@ -62,6 +62,7 @@ import { LcpProgress } from './LcpProgress';
 import { PhaseProgressBar } from './PhaseProgressBar';
 import { LcpHome } from './LcpHome';
 import { ProgramVolunteers } from '@/components/volunteers/ProgramVolunteers';
+import { PostNeedButton } from '@/components/volunteers/PostNeedButton';
 import { ProgramVolunteerCard } from '@/components/volunteers/VolunteerHomeCards';
 import { LcpImpactReport } from './LcpImpactReport';
 
@@ -167,6 +168,8 @@ export function LcpRoom() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [volSection, setVolSection] = useState<'people' | 'needs'>('people');
+  const [calKey, setCalKey] = useState(0);
   const [tab, setTab] = useState<'home' | 'families' | 'progress' | 'session-log' | 'session-cal' | 'team-cal' | 'curriculum' | 'impact' | 'volunteers'>('home');
   const [familiesView, setFamiliesView] = useState<'active' | 'past'>('active');
   const [pastFamilies, setPastFamilies] = useState<Family[]>([]);
@@ -367,7 +370,7 @@ export function LcpRoom() {
 
       {tab === 'home' && <ProgramVolunteerCard program="lcp" onOpen={() => setTab('volunteers')} />}
       {tab === 'volunteers' ? (
-        <div className="mt-6"><ProgramVolunteers program="lcp" /></div>
+        <div className="mt-6"><ProgramVolunteers key={volSection} program="lcp" initialSection={volSection} /></div>
       ) : tab === 'home' ? (
         <LcpHome
           families={families}
@@ -543,7 +546,17 @@ export function LcpRoom() {
         <CurriculumAdmin />
       ) : tab === 'team-cal' ? (
         <div className="mt-6">
-          <DeptCalendar department="lcp" />
+          <DeptCalendar
+            key={calKey}
+            department="lcp"
+            extraToolbar={<PostNeedButton program="lcp" onPosted={() => setCalKey((k) => k + 1)} />}
+            onEventClick={(ev) => {
+              if (ev.source_system !== 'volunteer_need') return false;
+              setVolSection('needs');
+              setTab('volunteers');
+              return true;
+            }}
+          />
         </div>
       ) : (
         <div className="mt-6">

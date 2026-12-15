@@ -39,21 +39,24 @@ insert into volunteer_programs (key, label, room, sort) values
   ('toc',          'Twin Oaks',       'twin-oaks',    40)
 on conflict (key) do nothing;
 
--- Starting leads (Susanna 2026-12-14): Partnerships = Bethany, LCP = Shelly,
--- General = Andrew + Bethany, Twin Oaks = Andrew. Matched by first name, only
--- when exactly one profile matches and no lead has been set yet. Editable on
--- the Roles page.
+-- Starting volunteer leads (decided 2026-12-14), matched by role, not name:
+--   Partnerships = the Partnerships department staff member
+--   LCP          = the LCP manager (LCP volunteer coordinator)
+--   General      = the Executive Director + the Partnerships staff member
+--   Twin Oaks    = the Executive Director
+-- Each is only filled when exactly one profile matches and no lead is set yet.
+-- Editable any time on Partnerships › Volunteers › Roles & paperwork.
 do $$
 declare
-  v_andrew uuid; v_bethany uuid; v_shelly uuid;
+  v_ed uuid; v_partnerships uuid; v_lcp uuid;
 begin
-  select (array_agg(id))[1] into v_andrew  from profiles where full_name ilike 'Andrew %'  having count(*) = 1;
-  select (array_agg(id))[1] into v_bethany from profiles where full_name ilike 'Bethany %' having count(*) = 1;
-  select (array_agg(id))[1] into v_shelly  from profiles where full_name ilike 'Shelly %'  having count(*) = 1;
-  update volunteer_programs set lead_ids = array_remove(array[v_bethany], null)           where key = 'partnerships' and lead_ids = '{}';
-  update volunteer_programs set lead_ids = array_remove(array[v_shelly], null)            where key = 'lcp'          and lead_ids = '{}';
-  update volunteer_programs set lead_ids = array_remove(array[v_andrew, v_bethany], null) where key = 'general'      and lead_ids = '{}';
-  update volunteer_programs set lead_ids = array_remove(array[v_andrew], null)            where key = 'toc'          and lead_ids = '{}';
+  select (array_agg(id))[1] into v_ed           from profiles where active and department = 'exec' and role = 'admin' having count(*) = 1;
+  select (array_agg(id))[1] into v_partnerships from profiles where active and department = 'partnerships'           having count(*) = 1;
+  select (array_agg(id))[1] into v_lcp          from profiles where active and department = 'lcp' and role = 'manager' having count(*) = 1;
+  update volunteer_programs set lead_ids = array_remove(array[v_partnerships], null)       where key = 'partnerships' and lead_ids = '{}';
+  update volunteer_programs set lead_ids = array_remove(array[v_lcp], null)                where key = 'lcp'          and lead_ids = '{}';
+  update volunteer_programs set lead_ids = array_remove(array[v_ed, v_partnerships], null) where key = 'general'      and lead_ids = '{}';
+  update volunteer_programs set lead_ids = array_remove(array[v_ed], null)                 where key = 'toc'          and lead_ids = '{}';
 end $$;
 
 -- ─── Requirements catalog ────────────────────────────────────────────
