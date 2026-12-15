@@ -62,17 +62,92 @@ async function getDelegatedAccessToken(
   return json.access_token as string;
 }
 
-function wrapHtml(paragraphs: string[], button: { label: string; url: string } | null, signatureHtml: string | null): string {
-  const body = paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#1A1A1A">${p}</p>`).join('');
-  const btn = button
-    ? `<p style="margin:6px 0 20px"><a href="${htmlEscape(button.url)}" style="display:inline-block;background:#1E4D30;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:10px">${htmlEscape(button.label)}</a></p>`
+// Same look as the calendar-invite email (send-external-invite): Sparrow wordmark,
+// gray eyebrow, Georgia green heading, light green box for the main part, gold-bar
+// personal note, a rule, then the sender's own Gmail signature.
+interface EmailBox {
+  label?: string;
+  lines?: string[];
+  bullets?: string[];
+  items?: { label: string; url: string | null }[];
+  button?: { label: string; url: string };
+}
+interface EmailParts {
+  eyebrow: string;
+  heading: string;
+  greeting: string;
+  intro: string[];
+  box?: EmailBox | null;
+  outro: string[];
+  note?: string | null;
+  senderName: string;
+}
+
+const P = 'font-size:15px;line-height:1.6;color:#1A1A1A;margin:0 0 16px;';
+const safeUrl = (u: string | null | undefined) => (u && /^https:\/\//.test(u) ? u : null);
+// Plain text in, safe HTML out; *The Sparrow Monthly* becomes the newsletter link.
+function para(t: string): string {
+  return htmlEscape(t)
+    .replace(/The Sparrow Monthly/g, '<a href="https://www.sparrowinc.org/get-involved#newsletter" style="color:#1E4D30;font-weight:600;">The Sparrow Monthly</a>')
+    .replace(/\n/g, '<br />');
+}
+
+function renderBranded(e: EmailParts, signatureHtml: string | null): string {
+  const note = e.note && e.note.trim()
+    ? `<div style="border-left:3px solid #F0A500;padding:2px 0 2px 16px;margin:0 0 22px;"><p style="margin:0;font-size:14.5px;font-style:italic;color:#1A1A1A;line-height:1.6;">&ldquo;${para(e.note.trim())}&rdquo;</p><span style="font-style:normal;font-size:12.5px;color:#767676;margin-top:6px;display:block;">&mdash; ${htmlEscape(e.senderName)}</span></div>`
     : '';
-  return `<!doctype html><html><body style="margin:0;padding:0;background:#ffffff">
-<div style="max-width:560px;margin:0 auto;padding:24px 20px;font-family:Arial,Helvetica,sans-serif">
-<img src="${LOGO_URL}" alt="Sparrow" width="44" height="44" style="display:block;margin:0 0 18px">
-${body}${btn}
-${signatureHtml ? `<div style="margin-top:18px">${signatureHtml}</div>` : ''}
-</div></body></html>`;
+  let box = '';
+  if (e.box) {
+    const lab = e.box.label ? `<span style="color:#767676;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:6px;font-weight:600;">${htmlEscape(e.box.label)}</span>` : '';
+    const lines = (e.box.lines ?? []).filter((l) => l.trim()).map((l) => `<p style="font-size:15px;line-height:1.6;margin:0 0 12px;color:#1A1A1A;">${para(l)}</p>`).join('');
+    const bullets = (e.box.bullets ?? []).filter((l) => l.trim()).length
+      ? `<ul style="margin:0 0 12px;padding-left:20px;font-size:15px;line-height:1.7;color:#1A1A1A;">${(e.box.bullets ?? []).filter((l) => l.trim()).map((l) => `<li>${para(l)}</li>`).join('')}</ul>`
+      : '';
+    const items = (e.box.items ?? []).map((it, i, arr) => {
+      const url = safeUrl(it.url);
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="${i < arr.length - 1 ? 'border-bottom:1px solid #CFE0D5;' : ''}"><tr><td style="padding:10px 0;font-size:15px;color:#1A1A1A;">${htmlEscape(it.label)}</td><td align="right" style="padding:10px 0;">${url ? `<a href="${htmlEscape(url)}" style="display:inline-block;background:#1E4D30;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;border-radius:8px;padding:9px 16px;">Sign</a>` : '<span style="font-size:13px;color:#767676;">Link coming</span>'}</td></tr></table>`;
+    }).join('');
+    const btnUrl = safeUrl(e.box.button?.url);
+    const btn = e.box.button && btnUrl
+      ? `<a href="${htmlEscape(btnUrl)}" style="display:inline-block;margin-top:6px;background:#1E4D30;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;border-radius:8px;padding:10px 18px;">${htmlEscape(e.box.button.label)}</a>`
+      : '';
+    box = `<div style="background:#E8F2EC;border-radius:12px;padding:20px 22px;margin:0 0 24px;">${lab}${lines}${bullets}${items}${btn}</div>`;
+  }
+  const ps = (arr: string[]) => arr.filter((t) => t.trim()).map((t) => `<p style="${P}">${para(t)}</p>`).join('');
+  return `<!doctype html><html><body style="margin:0;padding:0;background:#F5F5F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+    <div style="max-width:600px;margin:0 auto;background:#FFFFFF;">
+      <div style="padding:44px 48px 40px;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 34px;"><tr>
+          <td style="vertical-align:middle;padding-right:10px;"><img src="${LOGO_URL}" width="36" height="36" alt="" style="display:block;width:36px;height:36px;border:0;" /></td>
+          <td style="vertical-align:middle;font-family:Georgia,serif;font-weight:600;font-size:19px;color:#1E4D30;">Sparrow</td>
+        </tr></table>
+        <p style="font-size:12.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#767676;margin:0 0 10px;">${htmlEscape(e.eyebrow)}</p>
+        <h1 style="font-family:Georgia,serif;font-weight:600;font-size:27px;line-height:1.28;color:#1E4D30;margin:0 0 22px;">${htmlEscape(e.heading)}</h1>
+        <p style="${P}">${para(e.greeting)}</p>
+        ${note}
+        ${ps(e.intro)}
+        ${box}
+        ${ps(e.outro)}
+        <hr style="border:none;border-top:1px solid #D8D8D8;margin:6px 0 24px;" />
+        ${signatureHtml ? `<div>${signatureHtml}</div>` : ''}
+      </div>
+    </div>
+  </body></html>`;
+}
+
+function plainText(e: EmailParts): string {
+  const out: string[] = [e.greeting];
+  if (e.note?.trim()) out.push(`"${e.note.trim()}" — ${e.senderName}`);
+  out.push(...e.intro);
+  if (e.box) {
+    if (e.box.label) out.push(e.box.label.toUpperCase());
+    out.push(...(e.box.lines ?? []));
+    out.push(...(e.box.bullets ?? []).map((b) => `• ${b}`));
+    out.push(...(e.box.items ?? []).map((it) => `${it.label}${it.url ? `: ${it.url}` : ''}`));
+    if (e.box.button) out.push(`${e.box.button.label}: ${e.box.button.url}`);
+  }
+  out.push(...e.outro);
+  return out.filter((t) => t && t.trim()).join('\r\n\r\n');
 }
 
 function fmtDate(iso: string): string {
@@ -106,30 +181,65 @@ async function handle(req: Request): Promise<Response> {
     return fail('Only Partnerships can email volunteers from here', 403);
   }
 
-  const { partnerId, kind, requirementKey, appUrl } = await req.json() as {
-    partnerId: string; kind: 'app_invite' | 'reminder'; requirementKey?: string; appUrl?: string;
+  const input = await req.json() as {
+    partnerId: string;
+    kind: 'app_invite' | 'reminder' | 'compose';
+    requirementKey?: string;
+    appUrl?: string;
+    // compose: the email as the staff member edited it in the portal
+    subject?: string; eyebrow?: string; heading?: string; greeting?: string;
+    intro?: string[]; box?: EmailBox | null; outro?: string[]; note?: string | null; logText?: string;
   };
-  if (!partnerId || (kind !== 'app_invite' && kind !== 'reminder')) return fail('Missing partnerId or kind');
+  const { partnerId, kind, requirementKey, appUrl } = input;
+  if (!partnerId || !['app_invite', 'reminder', 'compose'].includes(kind)) return fail('Missing partnerId or kind');
 
   const { data: partner } = await supabase.from('partners').select('id, name, first_name, email').eq('id', partnerId).single();
   if (!partner?.email) return fail('This volunteer has no email address in the Directory');
+  const { data: isVolunteer } = await supabase.from('volunteers').select('partner_id').eq('partner_id', partnerId).maybeSingle();
+  if (!isVolunteer) return fail('This person isn\'t on the volunteer list');
   const firstName = partner.first_name || String(partner.name).split(' ')[0];
+  const senderName = sender.full_name ?? 'Sparrow';
+  const clip = (t: unknown, n: number) => String(t ?? '').slice(0, n);
 
   let subject: string;
-  let paragraphs: string[];
-  let button: { label: string; url: string } | null = null;
+  let parts: EmailParts;
   let logText: string;
 
-  if (kind === 'app_invite') {
-    if (!appUrl || !/^https:\/\//.test(appUrl)) return fail('The volunteer app link isn\'t set yet');
+  if (kind === 'compose') {
+    subject = clip(input.subject, 200).trim();
+    if (!subject) return fail('The email needs a subject');
+    const box = input.box ? {
+      label: clip(input.box.label, 80) || undefined,
+      lines: (input.box.lines ?? []).slice(0, 8).map((l) => clip(l, 2000)),
+      bullets: (input.box.bullets ?? []).slice(0, 20).map((l) => clip(l, 300)),
+      items: (input.box.items ?? []).slice(0, 12).map((it) => ({ label: clip(it.label, 120), url: safeUrl(it.url) })),
+      button: input.box.button && safeUrl(input.box.button.url) ? { label: clip(input.box.button.label, 60), url: input.box.button.url } : undefined,
+    } : null;
+    parts = {
+      eyebrow: clip(input.eyebrow || 'Volunteering', 40),
+      heading: clip(input.heading, 120) || subject,
+      greeting: clip(input.greeting || `Hi ${firstName},`, 120),
+      intro: (input.intro ?? []).slice(0, 10).map((p) => clip(p, 3000)),
+      box,
+      outro: (input.outro ?? []).slice(0, 10).map((p) => clip(p, 3000)),
+      note: input.note ? clip(input.note, 1500) : null,
+      senderName,
+    };
+    logText = clip(input.logText, 120) || `Emailed: ${subject}`;
+  } else if (kind === 'app_invite') {
+    if (!safeUrl(appUrl)) return fail('The volunteer app link isn\'t set yet');
     subject = 'Your Sparrow volunteer app';
-    paragraphs = [
-      `Hi ${htmlEscape(firstName)},`,
-      'Thank you for volunteering with Sparrow! We have a simple app where you can see your schedule, sign up for open spots, log your hours, and keep your paperwork up to date.',
-      `To get started, open the link below and choose <b>"Create your password"</b>. Use this email address: <b>${htmlEscape(partner.email)}</b>.`,
-      'Tip: on your phone, add it to your home screen so it opens like an app.',
-    ];
-    button = { label: 'Open the volunteer app', url: appUrl };
+    parts = {
+      eyebrow: 'Volunteering', heading: 'Your volunteer app', greeting: `Hi ${firstName},`, senderName,
+      intro: ['Thank you for volunteering with Sparrow! Your volunteer app is where you can see your schedule, sign up for open spots, log your hours, message your coordinator, and keep your paperwork up to date.'],
+      box: {
+        label: 'Get started',
+        lines: [`Tap the button and choose "Create your password." Use this email address: ${partner.email}`,
+          'On your phone, you can then add it to your home screen so it works like an app. The page shows you how.'],
+        button: { label: 'Open the volunteer app', url: `${appUrl}${appUrl!.includes('?') ? '&' : '?'}new=1&email=${encodeURIComponent(partner.email)}` },
+      },
+      outro: ['Questions? Just reply to this email.'],
+    };
     logText = 'Volunteer app invite emailed';
   } else {
     if (!requirementKey) return fail('Missing requirementKey');
@@ -141,15 +251,14 @@ async function handle(req: Request): Promise<Response> {
     const label = String(reqRow.label).toLowerCase();
     const expired = item?.expires_on ? new Date(`${item.expires_on}T23:59:59Z`) < new Date() : false;
     subject = `Your ${label} for volunteering with Sparrow`;
-    paragraphs = [
-      `Hi ${htmlEscape(firstName)},`,
-      `Thank you for all you do with Sparrow! Our records show your ${htmlEscape(label)} ${expired ? 'expired on' : 'expires on'} ${item?.expires_on ? fmtDate(item.expires_on) : 'soon'}.`,
-      appUrl
-        ? 'When you get a chance, you can upload the new one in the volunteer app (Paperwork), or just reply to this email with a photo.'
-        : 'When you get a chance, could you reply to this email with a photo of the new one?',
-      'Thank you so much!',
-    ];
-    if (appUrl) button = { label: 'Open the volunteer app', url: appUrl };
+    parts = {
+      eyebrow: 'Volunteering', heading: 'A quick paperwork update', greeting: `Hi ${firstName},`, senderName,
+      intro: [`Thank you for all you do with Sparrow! Our records show your ${label} ${expired ? 'expired on' : 'expires on'} ${item?.expires_on ? fmtDate(item.expires_on) : 'soon'}.`],
+      box: safeUrl(appUrl)
+        ? { lines: ['When you get a chance, upload the new one in your volunteer app (Paperwork), or just reply to this email with a photo.'], button: { label: 'Open the volunteer app', url: appUrl! } }
+        : { lines: ['When you get a chance, could you reply to this email with a photo of the new one?'] },
+      outro: ['Thank you so much!'],
+    };
     logText = `Reminder emailed about ${reqRow.label}`;
   }
 
@@ -174,8 +283,8 @@ async function handle(req: Request): Promise<Response> {
     signatureHtml = primary?.signature || null;
   } catch { /* send without a signature */ }
 
-  const html = wrapHtml(paragraphs, button, signatureHtml);
-  const plain = paragraphs.map((p) => p.replace(/<[^>]+>/g, '')).join('\r\n\r\n') + (button ? `\r\n\r\n${button.url}` : '');
+  const html = renderBranded(parts, signatureHtml);
+  const plain = plainText(parts);
   const alt = `sparrow_alt_${crypto.randomUUID()}`;
   const mime =
     `From: ${encodeHeader(sender.full_name ?? 'Sparrow')} <${sender.email}>\r\n` +

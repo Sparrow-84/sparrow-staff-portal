@@ -24,6 +24,9 @@ export interface VolunteerProgram {
   /** Shown to volunteers in the app (0260). Undefined until 0260 runs. */
   contact_phone?: string | null;
   contact_email?: string | null;
+  /** Fill-in lead(s) while the lead is away, until cover_until (0264). */
+  cover_ids?: string[];
+  cover_until?: string | null;
 }
 
 export interface VolunteerRequirement {
@@ -98,6 +101,8 @@ export interface VolunteerAssignment {
   ended_at: string | null;
   closed_out_at: string | null;
   created_at: string;
+  /** When the "You're all set" email went out (0264). Undefined before it runs. */
+  cleared_emailed_at?: string | null;
 }
 
 export interface VolunteerItem {
@@ -283,7 +288,7 @@ export function personRequirements(
 
 // ─── "Needs you" for Partnerships ────────────────────────────────────
 
-export type NeedKind = 'inquiry' | 'ready_to_send' | 'waiting' | 'screening' | 'expiring' | 'declined' | 'stepping_back';
+export type NeedKind = 'inquiry' | 'ready_to_send' | 'waiting' | 'screening' | 'cleared' | 'expiring' | 'declined' | 'stepping_back';
 
 export interface PartnershipsNeed {
   key: string;
@@ -345,6 +350,10 @@ export function partnershipsNeeds(data: VolunteerData, today = localDate()): Par
         out.push({ key: `scr:${a.id}`, kind: 'screening', partnerId: a.partner_id, name, assignmentId: a.id, tone: 'green',
           chip: `${prog} said yes`, text: `${name} as ${role?.name ?? 'a volunteer'}. Still needed: ${missing.map((m) => m.label).join(', ')}.`, sortKey: 1 });
       }
+    }
+    if (a.status === 'active' && 'cleared_emailed_at' in a && !a.cleared_emailed_at && a.active_at && -daysUntil(a.active_at.slice(0, 10), today) <= 30) {
+      out.push({ key: `clr:${a.id}`, kind: 'cleared', partnerId: a.partner_id, name, assignmentId: a.id, tone: 'green',
+        chip: 'Cleared', text: `${name} is all set as ${role?.name ?? 'a volunteer'} (${prog}).`, sortKey: 2 });
     }
     if (a.status === 'declined' && !a.closed_out_at) {
       out.push({ key: `dec:${a.id}`, kind: 'declined', partnerId: a.partner_id, name, assignmentId: a.id, tone: 'gray',
@@ -534,7 +543,15 @@ export async function volunteerDocUrl(path: string): Promise<string> {
 }
 
 /** The volunteer app's web address, once it's published (Cloudflare Pages). */
-export const VOLUNTEER_APP_URL = '';
+export const VOLUNTEER_APP_URL: string = '';
+
+export async function setProgramCover(programKey: string, coverIds: string[], until: string | null): Promise<void> {
+  const { error } = await supabase
+    .from('volunteer_programs')
+    .update({ cover_ids: coverIds, cover_until: coverIds.length ? until : null })
+    .eq('key', programKey);
+  if (error) throw new Error(error.message);
+}
 
 export async function setProgramLeads(programKey: string, leadIds: string[]): Promise<void> {
   const { error } = await supabase.from('volunteer_programs').update({ lead_ids: leadIds }).eq('key', programKey);

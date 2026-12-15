@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { useChat } from '@/chat/ChatContext';
 import { ChatThread } from '@/components/chat/ChatThread';
@@ -22,6 +22,34 @@ import {
 } from '@/lib/chat';
 import { createMentionNotifications } from '@/lib/social';
 import { sendPush } from '@/lib/push';
+import { StaffThread } from '@/components/lcp/StaffThread';
+import { fetchMessages as fetchFamilyMessages } from '@/lib/lcp';
+import type { Message } from '@/lib/lcp-types';
+import {
+  fetchVolunteerThread,
+  markFamilyRead,
+  markVolunteerThreadRead,
+  OPEN_CHAT_EVENT,
+  volunteerThreadApi,
+  type ExternalConversation,
+} from '@/lib/external-chat';
+
+/** A volunteer/family chat opened from a "Message" button before it has any messages. */
+interface PendingChat { key: string; title: string; tag: string }
+
+function externalFromKey(key: string, pending: PendingChat | null): ExternalConversation | null {
+  const now = new Date().toISOString();
+  if (key.startsWith('vol:')) {
+    const [, partnerId, program] = key.split(':');
+    return { kind: 'volunteer', ext_key: key, partner_id: partnerId, program_key: program, family_id: null,
+      title: pending?.title ?? 'Volunteer', tag: pending?.tag ?? 'Volunteer', last_message_at: now, last_body: null, last_attachment_kind: null, unread: 0 };
+  }
+  if (key.startsWith('fam:')) {
+    return { kind: 'lcp_family', ext_key: key, partner_id: null, program_key: null, family_id: key.slice(4),
+      title: pending?.title ?? 'LCP family', tag: 'LCP family', last_message_at: now, last_body: null, last_attachment_kind: null, unread: 0 };
+  }
+  return null;
+}
 
 function previewTime(iso: string): string {
   const d = new Date(iso);
@@ -33,7 +61,7 @@ function previewTime(iso: string): string {
 
 export function MessagesView({ embedded, onClose }: { embedded?: boolean; onClose?: () => void }) {
   const { profile } = useAuth();
-  const { conversations, refresh } = useChat();
+  const { conversations, external, refresh } = useChat();
   const meId = profile?.id ?? '';
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessageWithAuthor[]>([]);
@@ -49,6 +77,50 @@ export function MessagesView({ embedded, onClose }: { embedded?: boolean; onClos
     void fetchStaff(meId).then(setStaff);
   }, [meId]);
   const active = conversations.find((c) => c.channel_id === activeId) ?? null;
+  const [pendingChat, setPendingChat] = useState<PendingChat | null>(null);
+  const activeExt: ExternalConversation | null = activeId && !active
+    ? external.find((e) => e.ext_key === activeId) ?? externalFromKey(activeId, pendingChat)
+    : null;
+  const [extMessages, setExtMessages] = useState<Message[]>([]);
+
+  // "Message" buttons elsewhere hand over a chat to open.
+  useEffect(() => {
+    const take = () => {
+      const raw = sessionStorage.getItem('sparrow.pendingChatOpen');
+      if (!raw) return;
+      sessionStorage.removeItem('sparrow.pendingChatOpen');
+      const meta = sessionStorage.getItem('sparrow.pendingChatMeta');
+      sessionStorage.removeItem('sparrow.pendingChatMeta');
+      try { setPendingChat(meta ? (JSON.parse(meta) as PendingChat) : null); } catch { setPendingChat(null); }
+      setActiveId(raw);
+    };
+    take();
+    window.addEventListener(OPEN_CHAT_EVENT, take);
+    return () => window.removeEventListener(OPEN_CHAT_EVENT, take);
+  }, []);
+
+  const extKey = activeExt?.ext_key ?? null;
+  const loadExt = useCallback(async () => {
+    if (!activeExt) return;
+    if (activeExt.kind === 'volunteer' && activeExt.partner_id && activeExt.program_key) {
+      setExtMessages(await fetchVolunteerThread(activeExt.partner_id, activeExt.program_key));
+      await markVolunteerThreadRead(activeExt.partner_id, activeExt.program_key);
+    } else if (activeExt.kind === 'lcp_family' && activeExt.family_id) {
+      setExtMessages(await fetchFamilyMessages(activeExt.family_id));
+      await markFamilyRead(activeExt.family_id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [extKey]);
+
+  // Load the open volunteer/family chat, keep it fresh, and mark it read.
+  useEffect(() => {
+    if (!extKey) { setExtMessages([]); return; }
+    let live = true;
+    const tick = () => { if (live) void loadExt().then(() => refresh()).catch(() => undefined); };
+    tick();
+    const t = window.setInterval(tick, 8000);
+    return () => { live = false; window.clearInterval(t); };
+  }, [extKey, loadExt, refresh]);
 
   // Reset group management UI when switching threads.
   useEffect(() => {
@@ -198,12 +270,48 @@ export function MessagesView({ embedded, onClose }: { embedded?: boolean; onClos
         </div>
 
         <ul className="flex-1 overflow-y-auto">
-          {conversations.length === 0 && (
+          {conversations.length === 0 && external.length === 0 && (
             <li className="px-4 py-10 text-center text-sm text-sparrow-gray dark:text-sparrow-dark-gray">
               No conversations yet. Start one with “New.”
             </li>
           )}
-          {conversations.map((c) => {
+          {[...conversations.map((c) => ({ at: c.last_message_at, c, e: null as ExternalConversation | null })),
+            ...external.map((e) => ({ at: e.last_message_at, c: null as ChatConversation | null, e }))]
+            .sort((x, y) => (x.at < y.at ? 1 : -1))
+            .map(({ c, e }) => {
+            if (e) {
+              const isActiveExt = e.ext_key === activeId;
+              return (
+                <li key={e.ext_key}>
+                  <button
+                    onClick={() => { setPendingChat(null); setActiveId(e.ext_key); }}
+                    className={`flex w-full items-center gap-3 px-4 py-3 text-left transition ${
+                      isActiveExt ? 'bg-sparrow-sage dark:bg-sparrow-green/15' : 'hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2'
+                    }`}
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sparrow-gold/25 text-sm font-semibold text-[#8A5E00] dark:text-sparrow-gold">
+                      {initials(e.title)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">{e.title}</span>
+                        <span className="shrink-0 text-[11px] text-sparrow-gray dark:text-sparrow-dark-gray">{previewTime(e.last_message_at)}</span>
+                      </span>
+                      <span className="block truncate text-[11px] font-medium text-[#8A5E00] dark:text-sparrow-gold">{e.tag}</span>
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                          {e.last_attachment_kind === 'voice' ? 'Voice message' : e.last_attachment_kind === 'image' ? 'Photo' : (e.last_body || 'No messages yet')}
+                        </span>
+                        {e.unread > 0 && (
+                          <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-sparrow-green px-1.5 text-[11px] font-semibold text-white">{e.unread}</span>
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            }
+            if (!c) return null;
             const label = conversationLabel(c);
             const isActive = c.channel_id === activeId;
             return (
@@ -263,8 +371,40 @@ export function MessagesView({ embedded, onClose }: { embedded?: boolean; onClos
       </div>
 
       {/* Thread */}
-      <div className={`min-w-0 flex-1 flex-col bg-white dark:bg-sparrow-dark-surface ${active ? 'flex' : (embedded ? 'hidden' : 'hidden md:flex')}`}>
-        {active ? (
+      <div className={`min-w-0 flex-1 flex-col bg-white dark:bg-sparrow-dark-surface ${active || activeExt ? 'flex' : (embedded ? 'hidden' : 'hidden md:flex')}`}>
+        {activeExt ? (
+          <>
+            <div className="flex items-center gap-3 border-b border-sparrow-rule dark:border-sparrow-dark-border px-4 py-3">
+              <button
+                onClick={() => setActiveId(null)}
+                className={`rounded-lg p-1 text-sparrow-gray dark:text-sparrow-dark-gray hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2 ${embedded ? '' : 'md:hidden'}`}
+                aria-label="Back to conversations"
+              >
+                ←
+              </button>
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sparrow-gold/25 text-xs font-semibold text-[#8A5E00] dark:text-sparrow-gold">
+                {initials(activeExt.title)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">{activeExt.title}</p>
+                <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{activeExt.tag}</p>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto p-3">
+              <StaffThread
+                key={activeExt.ext_key}
+                familyId={activeExt.kind === 'lcp_family' ? (activeExt.family_id ?? '') : activeExt.ext_key}
+                currentUserId={meId}
+                messages={extMessages}
+                onChanged={() => { void loadExt().then(() => refresh()); }}
+                api={activeExt.kind === 'volunteer' && activeExt.partner_id && activeExt.program_key
+                  ? volunteerThreadApi(activeExt.partner_id, activeExt.program_key)
+                  : undefined}
+                otherLabel={activeExt.kind === 'volunteer' ? 'Volunteer' : 'Family'}
+              />
+            </div>
+          </>
+        ) : active ? (
           <>
             <div className="flex items-center gap-3 border-b border-sparrow-rule dark:border-sparrow-dark-border px-4 py-3">
               <button

@@ -18,6 +18,7 @@ import {
 } from '@/lib/volunteers';
 import { NeedsSchedule } from './NeedsSchedule';
 import { VolunteerHoursSection } from './VolunteerHoursSection';
+import { openChat, volunteerThreadKey } from '@/lib/external-chat';
 
 function fmt(iso: string | null): string {
   if (!iso) return '';
@@ -126,7 +127,7 @@ export function ProgramVolunteers({ program, onChanged, initialSection = 'people
         ) : (
           <ul className="mt-3 divide-y divide-sparrow-rule dark:divide-sparrow-dark-border">
             {roster.map((v) => (
-              <RosterRow key={v.assignment_id} v={v} onChanged={changed} />
+              <RosterRow key={v.assignment_id} v={v} program={program} onChanged={changed} />
             ))}
           </ul>
         )}
@@ -239,7 +240,7 @@ function MeetCard({ v, roles, programLabel, onDone }: { v: ProgramVolunteer; rol
   );
 }
 
-function RosterRow({ v, onChanged }: { v: ProgramVolunteer; onChanged: () => Promise<void> }) {
+function RosterRow({ v, program, onChanged }: { v: ProgramVolunteer; program: string; onChanged: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const [note, setNote] = useState('');
@@ -316,7 +317,13 @@ function RosterRow({ v, onChanged }: { v: ProgramVolunteer; onChanged: () => Pro
       {open && (
         <div className="mt-2 grid gap-3 rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border p-3 text-sm sm:grid-cols-2">
           <div className="space-y-1">
-            <div className="field-label">Contact</div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="field-label">Contact</span>
+              <button type="button" className="btn-primary !py-1 text-xs"
+                onClick={() => openChat(volunteerThreadKey(v.partner_id, program), { title: v.name, tag: 'Volunteer' })}>
+                Message
+              </button>
+            </div>
             <div>{v.email ?? 'No email'}</div>
             <div>{v.phone ?? 'No phone'}</div>
             {v.best_contact && <div className="text-sparrow-gray dark:text-sparrow-dark-gray">Prefers {v.best_contact}</div>}

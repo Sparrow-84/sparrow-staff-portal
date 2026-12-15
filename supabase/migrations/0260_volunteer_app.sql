@@ -190,7 +190,7 @@ begin
         else null end;
       if v_status is not null then
         v_out := v_out || jsonb_build_object(
-          'need_id', n.id, 'date', d, 'title', n.title, 'program', v_prog,
+          'need_id', n.id, 'date', d, 'title', n.title, 'program', v_prog, 'program_key', n.program_key,
           'start_time', n.start_time, 'end_time', n.end_time, 'location', n.location, 'notes', n.notes,
           'repeat', n.repeat, 'approval', n.approval, 'open', greatest(v_open, 0), 'spots', n.spots,
           'my_status', v_status, 'wants_regular', coalesce(v_sign.wants_regular, false),

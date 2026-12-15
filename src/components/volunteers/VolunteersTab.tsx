@@ -24,6 +24,9 @@ import {
 } from '@/lib/volunteers';
 import { ProgramVolunteers } from './ProgramVolunteers';
 import { ReminderButton } from './VolunteerEmailButtons';
+import { VolunteerEmailComposer } from './VolunteerEmailComposer';
+import type { VolunteerEmailKind } from '@/lib/volunteer-emails';
+import { supabase } from '@/lib/supabase';
 import { VolunteerRecordPanel } from './VolunteerRecordPanel';
 import { VolunteerRolesTab } from './VolunteerRolesTab';
 
@@ -48,6 +51,7 @@ export function VolunteersTab({ onOpenPartner, initialSub = 'overview', openNeed
   const [crewOpen, setCrewOpen] = useState(false);
   const [filter, setFilter] = useState<string>('all');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [composer, setComposer] = useState<{ kind: VolunteerEmailKind; partnerId: string; assignmentId?: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -165,6 +169,22 @@ export function VolunteersTab({ onOpenPartner, initialSub = 'overview', openNeed
                         <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray"> Reminder sent {fmt(n.reminderSentAt)}.</span>
                       )}
                     </span>
+                    {n.kind === 'inquiry' && (
+                      <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setComposer({ kind: 'welcome', partnerId: n.partnerId })}>✉ Email welcome + forms</button>
+                    )}
+                    {n.kind === 'cleared' && n.assignmentId && (
+                      <>
+                        <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setComposer({ kind: 'cleared', partnerId: n.partnerId, assignmentId: n.assignmentId })}>✉ Email "You're all set"</button>
+                        <button type="button" className="btn-ghost !py-1 text-xs" disabled={busyKey === n.key}
+                          onClick={() => void act(n.key, async () => { await supabase.from('volunteer_assignments').update({ cleared_emailed_at: new Date().toISOString() }).eq('id', n.assignmentId!); })}>Skip</button>
+                      </>
+                    )}
+                    {n.kind === 'declined' && n.assignmentId && (
+                      <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setComposer({ kind: 'closeout', partnerId: n.partnerId, assignmentId: n.assignmentId })}>✉ Email kind close-out</button>
+                    )}
+                    {n.kind === 'stepping_back' && n.assignmentId && (
+                      <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setComposer({ kind: 'thanks', partnerId: n.partnerId, assignmentId: n.assignmentId })}>✉ Email thank-you</button>
+                    )}
                     {n.kind === 'waiting' && n.assignmentId && (
                       <button type="button" className="btn-secondary !py-1 text-xs" disabled={busyKey === n.key}
                         onClick={() => void act(n.key, () => nudgeProgram(n.assignmentId!))}>Nudge</button>
@@ -180,8 +200,8 @@ export function VolunteersTab({ onOpenPartner, initialSub = 'overview', openNeed
                       );
                     })()}
                     {(n.kind === 'declined' || n.kind === 'stepping_back') && n.assignmentId && (
-                      <button type="button" className="btn-secondary !py-1 text-xs" disabled={busyKey === n.key}
-                        onClick={() => void act(n.key, () => closeOut(n.assignmentId!, null))}>Close out</button>
+                      <button type="button" className="btn-ghost !py-1 text-xs" disabled={busyKey === n.key}
+                        onClick={() => void act(n.key, () => closeOut(n.assignmentId!, null))}>Close out without email</button>
                     )}
                     <button type="button" className="btn-ghost !py-1 text-xs" onClick={() => setOpenId(n.partnerId)}>Open</button>
                   </li>
@@ -323,6 +343,17 @@ export function VolunteersTab({ onOpenPartner, initialSub = 'overview', openNeed
         onChanged={load}
         onOpenDirectory={onOpenPartner}
       />
+      {composer && (
+        <VolunteerEmailComposer
+          kind={composer.kind}
+          partnerId={composer.partnerId}
+          assignment={data.assignments.find((a) => a.id === composer.assignmentId) ?? null}
+          data={data}
+          currentUserId={profile?.id ?? ''}
+          onClose={() => setComposer(null)}
+          onSent={load}
+        />
+      )}
       {addOpen && <AddVolunteerModal onClose={() => setAddOpen(false)} onCreated={async (id) => { setAddOpen(false); await load(); setOpenId(id); }} />}
       {crewOpen && <WorkCrewModal data={data} onClose={() => setCrewOpen(false)} onDone={async () => { setCrewOpen(false); await load(); }} />}
     </div>

@@ -599,6 +599,8 @@ export async function fetchMessages(familyId: string): Promise<Message[]> {
   return (data ?? []) as Message[];
 }
 
+import { pushForMessage } from './external-chat';
+
 export async function sendStaffMessage(
   familyId: string,
   body: string,
@@ -607,7 +609,7 @@ export async function sendStaffMessage(
   imageUrl?: string,
   replyToId?: string,
 ): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('lcp_messages')
     .insert({
       family_id: familyId,
@@ -617,8 +619,12 @@ export async function sendStaffMessage(
       ...(voice ? { voice_url: voice.url, voice_duration: voice.duration } : {}),
       ...(imageUrl ? { image_url: imageUrl } : {}),
       ...(replyToId ? { reply_to_id: replyToId } : {}),
-    });
+    })
+    .select('id')
+    .single();
   if (error) throw new Error(error.message);
+  // Phone notification to the family (message-push, migration 0264). Never blocks.
+  if (data?.id) pushForMessage('lcp_family', data.id as string);
 }
 
 export async function editStaffMessage(messageId: string, newBody: string): Promise<void> {

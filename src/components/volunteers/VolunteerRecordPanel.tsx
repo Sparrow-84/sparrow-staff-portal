@@ -6,6 +6,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Drawer } from '@/components/lcp/Drawer';
 import { AppInviteButton, ReminderButton } from './VolunteerEmailButtons';
 import { VolunteerHoursSection } from './VolunteerHoursSection';
+import { VolunteerEmailComposer } from './VolunteerEmailComposer';
+import type { VolunteerEmailKind } from '@/lib/volunteer-emails';
+import { openChat, volunteerChatOptions, volunteerThreadKey } from '@/lib/external-chat';
 import { localDate } from '@/lib/date';
 import type { Profile } from '@/lib/types';
 import {
@@ -76,6 +79,13 @@ export function VolunteerRecordPanel({
   const [addDrives, setAddDrives] = useState(false);
   const [editInfo, setEditInfo] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
+  const [composer, setComposer] = useState<{ kind: VolunteerEmailKind; assignment?: VolunteerAssignment } | null>(null);
+  const [chatOptions, setChatOptions] = useState<{ program_key: string; label: string }[]>([]);
+
+  useEffect(() => {
+    if (!partnerId) return;
+    void volunteerChatOptions(partnerId).then(setChatOptions);
+  }, [partnerId, data.assignments]);
 
   const loadEvents = useCallback(async () => {
     if (!partnerId) return;
@@ -145,6 +155,12 @@ export function VolunteerRecordPanel({
         <section className="space-y-2">
           <div className="flex flex-wrap items-center gap-2 text-sparrow-gray dark:text-sparrow-dark-gray">
             <span>{[person.partner?.email, person.partner?.phone].filter(Boolean).join(' · ') || 'No contact info'}</span>
+            {chatOptions.map((o) => (
+              <button key={o.program_key} type="button" className="btn-secondary !py-1 text-xs"
+                onClick={() => openChat(volunteerThreadKey(person.partner_id, o.program_key), { title: person.partner?.name ?? 'Volunteer', tag: `Volunteer · ${o.label}` })}>
+                Message{chatOptions.length > 1 ? ` (${o.label})` : ''}
+              </button>
+            ))}
             {onOpenDirectory && (
               <button type="button" className="text-sparrow-green dark:text-sparrow-dark-green hover:underline" onClick={() => onOpenDirectory(person.partner_id)}>
                 Open Directory record
@@ -192,6 +208,7 @@ export function VolunteerRecordPanel({
           {person.status === 'inquiry' && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="flex-1">Reach out, then send the general paperwork below.</span>
+              <button type="button" className="btn-primary" onClick={() => setComposer({ kind: 'welcome' })}>✉ Email welcome + forms</button>
               <button type="button" className="btn-primary" disabled={busy}
                 onClick={() => void run(() => setVolunteerStatus(person.partner_id, 'paperwork', 'Started the general paperwork', currentUserId))}>
                 Start general paperwork
@@ -263,7 +280,8 @@ export function VolunteerRecordPanel({
         {/* Roles */}
         {openAssignments.map((a) => (
           <RoleCard key={a.id} a={a} data={data} partnerId={person.partner_id} email={person.partner?.email ?? null}
-            firstName={firstName} busy={busy} run={run} itemOf={itemOf} nameOfProfile={nameOfProfile} />
+            firstName={firstName} busy={busy} run={run} itemOf={itemOf} nameOfProfile={nameOfProfile}
+            onEmail={(kind) => setComposer({ kind, assignment: a })} />
         ))}
 
         {closedAssignments.length > 0 && (
@@ -307,6 +325,17 @@ export function VolunteerRecordPanel({
           )}
         </section>
       </div>
+      {composer && (
+        <VolunteerEmailComposer
+          kind={composer.kind}
+          partnerId={person.partner_id}
+          assignment={composer.assignment ?? null}
+          data={data}
+          currentUserId={currentUserId}
+          onClose={() => setComposer(null)}
+          onSent={async () => { await onChanged(); await loadEvents(); }}
+        />
+      )}
     </Drawer>
   );
 }
@@ -358,7 +387,7 @@ function InfoEditor({
 }
 
 function RoleCard({
-  a, data, partnerId, email, firstName, busy, run, itemOf, nameOfProfile,
+  a, data, partnerId, email, firstName, busy, run, itemOf, nameOfProfile, onEmail,
 }: {
   a: VolunteerAssignment;
   data: VolunteerData;
@@ -369,6 +398,7 @@ function RoleCard({
   run: (fn: () => Promise<void>) => Promise<void>;
   itemOf: (key: string) => VolunteerItem | undefined;
   nameOfProfile: (id: string | null) => string;
+  onEmail: (kind: VolunteerEmailKind) => void;
 }) {
   const role = data.roles.find((r) => r.id === a.role_id);
   const prog = programLabel(data.programs, a.program_key);
@@ -394,6 +424,9 @@ function RoleCard({
         <p className="text-sparrow-gray dark:text-sparrow-dark-gray">Sent to {prog} {fmt(a.sent_at)}. Waiting for them to meet and decide.</p>
       )}
       {a.decision_note && <p className="text-sparrow-gray dark:text-sparrow-dark-gray">{prog}'s note: "{a.decision_note}"</p>}
+      {a.status === 'active' && 'cleared_emailed_at' in a && !a.cleared_emailed_at && (
+        <button type="button" className="btn-secondary self-start text-xs" onClick={() => onEmail('cleared')}>✉ Email "You're all set"</button>
+      )}
       {a.end_requested_at && (
         <p className="font-medium">{prog} marked them done {fmt(a.end_requested_at)}{a.end_note ? `: "${a.end_note}"` : ''}.</p>
       )}
@@ -449,9 +482,10 @@ function RoleCard({
           <button type="button" className="btn-ghost" onClick={() => setClosing(false)}>Never mind</button>
         </div>
       ) : (
-        <button type="button" className={a.end_requested_at ? 'btn-primary' : 'btn-ghost text-xs'} onClick={() => setClosing(true)}>
-          {a.end_requested_at ? 'Close out and say thank you' : 'Close out this role'}
-        </button>
+        <span className="flex flex-wrap gap-2">
+          <button type="button" className={a.end_requested_at ? 'btn-primary' : 'btn-secondary text-xs'} onClick={() => onEmail('thanks')}>✉ Email thank-you and close out</button>
+          <button type="button" className="btn-ghost text-xs" onClick={() => setClosing(true)}>Close out without email</button>
+        </span>
       )}
     </section>
   );

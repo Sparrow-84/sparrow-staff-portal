@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { OPEN_CHAT_EVENT } from '@/lib/external-chat';
 import { useAuth } from '@/auth/AuthContext';
 import { ChatProvider } from '@/chat/ChatContext';
 import { NotificationsProvider } from '@/chat/NotificationsContext';
@@ -39,6 +40,13 @@ export function AppShell() {
     const open = () => { setFormsLibraryOpenCount((n) => n + 1); setView('documents'); };
     window.addEventListener(OPEN_FORMS_LIBRARY_EVENT, open);
     return () => window.removeEventListener(OPEN_FORMS_LIBRARY_EVENT, open);
+  }, []);
+
+  // "Message" buttons elsewhere (e.g. a volunteer's record) open the Messages panel on that chat.
+  useEffect(() => {
+    const open = () => setChatPanelOpen(true);
+    window.addEventListener(OPEN_CHAT_EVENT, open);
+    return () => window.removeEventListener(OPEN_CHAT_EVENT, open);
   }, []);
 
   useEffect(() => {

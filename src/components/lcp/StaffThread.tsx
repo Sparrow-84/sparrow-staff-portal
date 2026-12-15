@@ -9,6 +9,7 @@ import {
 import { VoiceRecorder } from '@/components/chat/VoiceRecorder';
 import { VoiceMessagePlayer } from '@/components/chat/VoiceMessagePlayer';
 import { ImagePicker } from '@/components/chat/ImagePicker';
+import type { ThreadApi } from '@/lib/external-chat';
 
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🎉', '🙌'];
 const MAX_TEXTAREA_HEIGHT = 128; // max-h-32
@@ -56,14 +57,31 @@ export function StaffThread({
   currentUserId,
   messages,
   onChanged,
+  api,
+  otherLabel = 'Family',
 }: {
   familyId: string;
   currentUserId: string;
   messages: Message[];
   onChanged: () => void;
+  /** Point the thread at another kind of chat (e.g. a volunteer chat). Default: this LCP family. */
+  api?: ThreadApi;
+  /** What to call the other side ("Family", "Volunteer"). */
+  otherLabel?: string;
 }) {
+  const otherNoun = `the ${otherLabel.toLowerCase()}`;
+  const ops: ThreadApi = api ?? {
+    send: (body, senderId, voice, imageUrl, replyToId) => sendStaffMessage(familyId, body, senderId, voice, imageUrl, replyToId),
+    edit: editStaffMessage,
+    remove: deleteStaffMessage,
+    uploadImage: (f) => uploadStaffLcpImage(f, familyId),
+    uploadVoice: (b) => uploadStaffLcpVoice(b, familyId),
+    fetchReactions: () => fetchLcpReactions(familyId),
+    addReaction: (mid, e, u) => addLcpReaction(familyId, mid, e, u),
+    removeReaction: (mid, e, u) => removeLcpReaction(mid, e, u),
+  };
   // Persisted per family so navigating away and back (which unmounts this
-  // component entirely) doesn't wipe out what Shelly was typing.
+  // component entirely) doesn't wipe out what staff were typing.
   const [draft, setDraft] = useState(() => localStorage.getItem(draftKey(familyId)) ?? '');
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -89,7 +107,7 @@ export function StaffThread({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    void fetchLcpReactions(familyId).then(setReactions);
+    void ops.fetchReactions().then(setReactions);
   }, [familyId, messages.length]);
 
   useEffect(() => {
@@ -153,7 +171,7 @@ export function StaffThread({
     if (!body || busy) return;
     setBusy(true);
     try {
-      await sendStaffMessage(familyId, body, currentUserId, undefined, undefined, replyTo?.id);
+      await ops.send(body, currentUserId, undefined, undefined, replyTo?.id);
       setDraft('');
       setReplyTo(null);
       onChanged();
@@ -163,26 +181,26 @@ export function StaffThread({
   }
 
   async function handleSendVoice(blob: Blob, duration: number) {
-    const { url } = await uploadStaffLcpVoice(blob, familyId);
-    await sendStaffMessage(familyId, '', currentUserId, { url, duration });
+    const { url } = await ops.uploadVoice(blob);
+    await ops.send('', currentUserId, { url, duration });
     onChanged();
   }
 
   async function handleSendImage(file: File) {
-    const { url } = await uploadStaffLcpImage(file, familyId);
-    await sendStaffMessage(familyId, '', currentUserId, undefined, url);
+    const { url } = await ops.uploadImage(file);
+    await ops.send('', currentUserId, undefined, url);
     onChanged();
   }
 
   async function handleDelete(msgId: string) {
-    await deleteStaffMessage(msgId);
+    await ops.remove(msgId);
     onChanged();
   }
 
   async function saveEdit(msgId: string) {
     const body = editDraft.trim();
     if (!body) return;
-    await editStaffMessage(msgId, body);
+    await ops.edit(msgId, body);
     setEditingId(null);
     onChanged();
   }
@@ -190,10 +208,10 @@ export function StaffThread({
   async function toggleReaction(msgId: string, emoji: string) {
     const already = reactions.some((r) => r.message_id === msgId && r.user_id === currentUserId && r.emoji === emoji);
     if (already) {
-      await removeLcpReaction(msgId, emoji, currentUserId);
+      await ops.removeReaction(msgId, emoji, currentUserId);
       setReactions((prev) => prev.filter((r) => !(r.message_id === msgId && r.user_id === currentUserId && r.emoji === emoji)));
     } else {
-      await addLcpReaction(familyId, msgId, emoji, currentUserId);
+      await ops.addReaction(msgId, emoji, currentUserId);
       setReactions((prev) => [...prev, { id: crypto.randomUUID(), message_id: msgId, user_id: currentUserId, emoji }]);
     }
     setEmojiPickerId(null);
@@ -270,7 +288,7 @@ export function StaffThread({
                         {/* Quote preview */}
                         {quotedMsg && (
                           <div className={`mb-2 rounded-lg border-l-2 pl-2 pr-2 py-1 text-xs ${fromStaff ? 'border-white/40 bg-white/10 text-white/80' : 'border-sparrow-green/40 bg-white/50 dark:bg-black/20 text-sparrow-gray dark:text-sparrow-dark-gray'}`}>
-                            <p className="font-medium">{quotedMsg.sender_kind === 'staff' ? 'Staff' : 'Family'}</p>
+                            <p className="font-medium">{quotedMsg.sender_kind === 'staff' ? 'Staff' : otherLabel}</p>
                             <p className="truncate">{quotedMsg.body || (quotedMsg.voice_url ? '🎤 Voice message' : quotedMsg.image_url ? '🖼 Photo' : '')}</p>
                           </div>
                         )}
@@ -292,7 +310,7 @@ export function StaffThread({
                         )}
 
                         <p className={`mt-1 text-[10px] ${fromStaff ? 'text-white/70' : 'text-sparrow-gray dark:text-sparrow-dark-gray'}`}>
-                          {fromStaff ? 'Staff' : 'Family'} · {dayLabel(m.created_at)} {timeLabel(m.created_at)}
+                          {fromStaff ? 'Staff' : otherLabel} · {dayLabel(m.created_at)} {timeLabel(m.created_at)}
                           {m.edited_at && <span className="ml-1">(edited)</span>}
                         </p>
                       </div>
@@ -378,7 +396,7 @@ export function StaffThread({
             <div className="mb-2 flex items-center gap-2 rounded-lg bg-sparrow-mist dark:bg-sparrow-dark-surface2 px-3 py-2">
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-medium text-sparrow-gray dark:text-sparrow-dark-gray">
-                  Replying to {replyTo.sender_kind === 'staff' ? 'yourself' : 'the family'}
+                  Replying to {replyTo.sender_kind === 'staff' ? 'yourself' : otherNoun}
                 </p>
                 <p className="truncate text-xs text-sparrow-ink dark:text-sparrow-dark-ink">
                   {replyTo.body || (replyTo.voice_url ? '🎤 Voice message' : replyTo.image_url ? '🖼 Photo' : '')}
@@ -403,7 +421,7 @@ export function StaffThread({
               onChange={(e) => { autoResize(e.target); setDraft(e.target.value); }}
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
-              placeholder="Reply to the family… (⌘B bold · ⌘I italic · ⌘↵ send)"
+              placeholder={`Reply to ${otherNoun}… (⌘B bold · ⌘I italic · ⌘↵ send)`}
               rows={2}
               disabled={busy}
               spellCheck

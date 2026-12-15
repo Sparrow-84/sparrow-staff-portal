@@ -1,9 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { listConversations, subscribeToMessages, type ChatConversation } from '@/lib/chat';
+import { listExternalConversations, type ExternalConversation } from '@/lib/external-chat';
 
 interface ChatState {
   conversations: ChatConversation[];
+  /** Volunteer + LCP family chats shown in the same list (0264). */
+  external: ExternalConversation[];
   unreadTotal: number;
   loading: boolean;
   refresh: () => void;
@@ -11,6 +14,7 @@ interface ChatState {
 
 const ChatContext = createContext<ChatState>({
   conversations: [],
+  external: [],
   unreadTotal: 0,
   loading: true,
   refresh: () => {},
@@ -21,6 +25,7 @@ const POLL_MS = 20_000;
 
 export function ChatProvider({ children }: { children: ReactNode }) {
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [external, setExternal] = useState<ExternalConversation[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Stable (deps []) so consumers can safely depend on it without re-running effects.
@@ -30,7 +35,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
-      setConversations(await listConversations());
+      const [list, ext] = await Promise.all([listConversations(), listExternalConversations()]);
+      setConversations(list);
+      setExternal(ext);
     } catch {
       /* non-critical: keep last good list */
     } finally {
@@ -58,10 +65,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
 
-  const unreadTotal = conversations.reduce((sum, c) => sum + c.unread, 0);
+  const unreadTotal =
+    conversations.reduce((sum, c) => sum + c.unread, 0) + external.reduce((sum, c) => sum + c.unread, 0);
 
   return (
-    <ChatContext.Provider value={{ conversations, unreadTotal, loading, refresh }}>
+    <ChatContext.Provider value={{ conversations, external, unreadTotal, loading, refresh }}>
       {children}
     </ChatContext.Provider>
   );

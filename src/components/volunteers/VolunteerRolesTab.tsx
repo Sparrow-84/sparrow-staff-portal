@@ -7,6 +7,7 @@ import {
   saveRequirement,
   saveRole,
   setProgramContact,
+  setProgramCover,
   setProgramLeads,
   type RequirementApplies,
   type RequirementKind,
@@ -98,6 +99,7 @@ function ProgramCard({
           ? 'Volunteer lead for Partnerships: gets the paperwork handoffs, expiring paperwork warnings, and Prayer team decisions.'
           : `Volunteer lead(s) for ${program.label}: they get the bell for new volunteers to meet and people cleared to serve.`}
       </p>
+      {'cover_ids' in program && <CoverEditor program={program} profiles={profiles} busy={busy} run={run} />}
       {'contact_phone' in program && <ContactEditor program={program} busy={busy} run={run} />}
       <div className="mt-3 divide-y divide-sparrow-rule dark:divide-sparrow-dark-border">
         {roles.length === 0 && !adding && <p className="py-2 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">No roles yet.</p>}
@@ -115,6 +117,40 @@ function ProgramCard({
         )}
       </div>
     </section>
+  );
+}
+
+function CoverEditor({ program, profiles, busy, run }: { program: VolunteerProgram; profiles: Profile[]; busy: boolean; run: (fn: () => Promise<void>) => Promise<void> }) {
+  const today = new Date();
+  const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const activeCover = (program.cover_ids ?? []).length > 0 && !!program.cover_until && program.cover_until >= todayIso;
+  const [ids, setIds] = useState<string[]>(activeCover ? program.cover_ids ?? [] : []);
+  const [until, setUntil] = useState(activeCover ? program.cover_until ?? '' : '');
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <div className="mt-3 flex flex-wrap items-end gap-2 rounded-xl border border-sparrow-gold/50 p-3 text-sm">
+      <div className="min-w-[220px] flex-[1_1_240px]">
+        <span className="field-label">Fill-in while the lead is away</span>
+        <MultiSelectDropdown options={profiles.map((pr) => ({ value: pr.id, label: pr.full_name }))} selected={ids} onChange={setIds} placeholder="Nobody covering" disabled={busy} />
+      </div>
+      <div>
+        <label className="field-label" htmlFor={`cu-${program.key}`}>Covering until</label>
+        <input id={`cu-${program.key}`} type="date" min={todayIso} className="field-input" value={until} onChange={(e) => setUntil(e.target.value)} />
+      </div>
+      <button type="button" className="btn-secondary" disabled={busy}
+        onClick={() => {
+          if (ids.length && !until) return setErr('Pick the date the fill-in ends.');
+          setErr(null);
+          void run(() => setProgramCover(program.key, ids, until || null));
+        }}>
+        {ids.length ? 'Save fill-in' : 'Clear fill-in'}
+      </button>
+      <p className="w-full text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+        {activeCover ? `Covering until ${new Date(`${program.cover_until}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}. ` : ''}
+        The fill-in gets everything the lead gets (bells and volunteer chats in Messages, with history) until that date, then it switches back on its own.
+      </p>
+      {err && <p className="w-full text-priority-p1">{err}</p>}
+    </div>
   );
 }
 
