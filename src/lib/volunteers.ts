@@ -38,6 +38,8 @@ export interface VolunteerRequirement {
   note: string | null;
   sort: number;
   active: boolean;
+  /** SignWell template this form is made from, so signing checks it off (0263). */
+  signwell_template_id?: string | null;
 }
 
 export interface VolunteerRole {
@@ -556,6 +558,10 @@ export async function saveRequirement(req: Partial<VolunteerRequirement> & { lab
     note: req.note?.trim() || null,
     active: req.active ?? true,
     sort: req.sort ?? 150,
+    // Only sent when filled in or already on the row, so saving still works before 0263 runs.
+    ...(req.signwell_template_id !== undefined && (req.signwell_template_id || 'signwell_template_id' in req)
+      ? { signwell_template_id: req.signwell_template_id?.trim() || null }
+      : {}),
   };
   const q = req.key
     ? supabase.from('volunteer_requirements').update(row).eq('key', req.key)

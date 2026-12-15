@@ -63,7 +63,33 @@ Deno.serve(async (req) => {
     .from('lcp_intake_documents')
     .select('id, status, packet_key')
     .eq('signwell_document_id', signwellId).maybeSingle();
-  if (!row) return json({ ok: true, ignored: true });
+  if (!row) {
+    // Not an LCP intake form. If it's a finished volunteer form (General
+    // Volunteer Agreement, Confidentiality, waiver...), check it off on the
+    // volunteer's record (migration 0263). Anything else is ignored.
+    if (event.type === 'document_completed') {
+      // deno-lint-ignore no-explicit-any
+      const recipients: any[] = Array.isArray(doc.recipients) ? doc.recipients : [];
+      const emails = [...new Set(recipients.map((r) => String(r?.email ?? '').trim().toLowerCase()).filter(Boolean))];
+      const templateIds = [
+        ...(Array.isArray(doc.template_ids) ? doc.template_ids : []),
+        // deno-lint-ignore no-explicit-any
+        ...(Array.isArray(doc.templates) ? doc.templates.map((t: any) => t?.id) : []),
+        doc.template_id,
+        doc.copied_from_template_id,
+      ].filter(Boolean).map(String);
+      const { data: outcome, error: volErr } = await supabase.rpc('volunteer_signwell_signed', {
+        p_document_id: signwellId,
+        p_document_name: doc.name ? String(doc.name) : null,
+        p_template_ids: templateIds,
+        p_emails: emails,
+      });
+      // Before 0263 runs the function doesn't exist: acknowledge so SignWell doesn't retry forever.
+      if (volErr) return json({ ok: true, ignored: true, volunteer_error: volErr.message });
+      return json({ ok: true, volunteer: outcome });
+    }
+    return json({ ok: true, ignored: true });
+  }
 
   const now = new Date().toISOString();
   // deno-lint-ignore no-explicit-any

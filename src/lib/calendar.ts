@@ -167,6 +167,8 @@ export interface CalendarEvent {
   label: CalendarLabel | null;
   creator: { id: string; full_name: string } | null;
   source_system: string | null; // 'lcp_session' for Session Cal-synced events; title/time/location/delete are Session Cal-only for these
+  /** e.g. '<need id>:<date>' for volunteer needs (0258). Selected via '*'. */
+  source_ref?: string | null;
   recurs_annually: boolean; // this row is the anchor for emit_annual_calendar_events() -- see 0158
 }
 

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { PostNeedButton } from '@/components/volunteers/PostNeedButton';
+import { supabase } from '@/lib/supabase';
 import type { Profile } from '@/lib/types';
 import { DeptCalendar } from '@/components/calendar/DeptCalendar';
 import {
@@ -149,7 +151,8 @@ interface WeekLayout {
   height: number;
 }
 
-export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
+export function CommsProductionCalendar({ profiles, onOpenVolunteerNeed }: { profiles: Profile[]; onOpenVolunteerNeed?: (program: string) => void }) {
+  const [calKey, setCalKey] = useState(0);
   const [showComms, setShowComms] = useState(true);
   const [showEvents, setShowEvents] = useState(true);
   const [visibleYear, setVisibleYear] = useState(new Date().getFullYear());
@@ -370,7 +373,15 @@ export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
   return (
     <div ref={wrapRef} className="relative h-[calc(100vh-260px)] min-h-[500px]">
       <DeptCalendar
+        key={calKey}
         department="partnerships"
+        onEventClick={(ev) => {
+          if (ev.source_system !== 'volunteer_need' || !onOpenVolunteerNeed) return false;
+          const needId = (ev.source_ref ?? '').split(':')[0];
+          void supabase.from('volunteer_needs').select('program_key').eq('id', needId).maybeSingle()
+            .then(({ data }) => onOpenVolunteerNeed((data?.program_key as string | undefined) ?? 'general'));
+          return true;
+        }}
         showEvents={showEvents}
         onMonthChange={(y, m) => { setVisibleYear(y); setVisibleMonth(m); }}
         weekOverlay={weekOverlay}
@@ -389,6 +400,7 @@ export function CommsProductionCalendar({ profiles }: { profiles: Profile[] }) {
             >
               Comms Production
             </button>
+            <PostNeedButton program="general" onPosted={() => setCalKey((k) => k + 1)} />
           </div>
         }
       />

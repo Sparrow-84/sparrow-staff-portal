@@ -36,13 +36,13 @@ const TONE: Record<PartnershipsNeed['tone'], string> = {
   gray: 'bg-sparrow-mist text-sparrow-gray dark:bg-sparrow-dark-surface2 dark:text-sparrow-dark-gray',
 };
 
-export function VolunteersTab({ onOpenPartner }: { onOpenPartner?: (id: string) => void }) {
+export function VolunteersTab({ onOpenPartner, initialSub = 'overview', openNeeds = false }: { onOpenPartner?: (id: string) => void; initialSub?: 'overview' | 'general' | 'prayer' | 'roles'; openNeeds?: boolean }) {
   const { profile } = useAuth();
   const [data, setData] = useState<VolunteerData | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [notSetUp, setNotSetUp] = useState<{ id: string; name: string; email: string | null }[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [sub, setSub] = useState<Sub>('overview');
+  const [sub, setSub] = useState<Sub>(initialSub);
   const [openId, setOpenId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [crewOpen, setCrewOpen] = useState(false);
@@ -137,8 +137,8 @@ export function VolunteersTab({ onOpenPartner }: { onOpenPartner?: (id: string) 
         )}
       </div>
 
-      {sub === 'general' && <ProgramVolunteers program="general" onChanged={load} />}
-      {sub === 'prayer' && <ProgramVolunteers program="partnerships" onChanged={load} />}
+      {sub === 'general' && <ProgramVolunteers program="general" onChanged={load} initialSection={openNeeds ? 'needs' : 'people'} />}
+      {sub === 'prayer' && <ProgramVolunteers program="partnerships" onChanged={load} initialSection={openNeeds ? 'needs' : 'people'} />}
       {sub === 'roles' && <VolunteerRolesTab data={data} profiles={profiles} onChanged={load} />}
 
       {sub === 'overview' && (

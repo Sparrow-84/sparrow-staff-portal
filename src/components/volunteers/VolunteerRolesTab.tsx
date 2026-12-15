@@ -304,6 +304,7 @@ function RequirementEditor({
   const [renew, setRenew] = useState(initial?.renew_months?.toString() ?? '');
   const [asksExp, setAsksExp] = useState(initial?.asks_expiration ?? false);
   const [link, setLink] = useState(initial?.link_url ?? '');
+  const [templateId, setTemplateId] = useState(initial?.signwell_template_id ?? '');
   const [note, setNote] = useState(initial?.note ?? '');
   const [active, setActive] = useState(initial?.active ?? true);
   const [err, setErr] = useState<string | null>(null);
@@ -340,6 +341,13 @@ function RequirementEditor({
             <input id="rq-link" className="field-input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.signwell.com/…" />
           </div>
         )}
+        {kind === 'form' && (
+          <div className="sm:col-span-2">
+            <label className="field-label" htmlFor="rq-tpl">SignWell template ID</label>
+            <input id="rq-tpl" className="field-input" value={templateId} onChange={(e) => setTemplateId(e.target.value)} placeholder="From the template's page in SignWell" />
+            <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">When a volunteer signs this form in SignWell, it checks itself off on their record, matched by the email they sign with.</p>
+          </div>
+        )}
         <div className="sm:col-span-2">
           <label className="field-label" htmlFor="rq-note">Note</label>
           <input id="rq-note" className="field-input" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -356,7 +364,7 @@ function RequirementEditor({
         <button type="button" className="btn-primary" disabled={busy}
           onClick={() => {
             if (!label.trim()) return setErr('A name is required.');
-            onSave({ ...initial, label, kind, applies, renew_months: renew ? Number(renew) : null, asks_expiration: asksExp, link_url: link, note, active });
+            onSave({ ...initial, label, kind, applies, renew_months: renew ? Number(renew) : null, asks_expiration: asksExp, link_url: link, note, active, ...(templateId || (initial && 'signwell_template_id' in initial) ? { signwell_template_id: templateId } : {}) });
           }}>
           Save
         </button>

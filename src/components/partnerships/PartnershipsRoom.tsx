@@ -109,6 +109,8 @@ export function PartnershipsRoom() {
   const [error, setError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<Tab>('home');
+  // Set when a volunteer need on the calendar is clicked: opens Volunteers on that program's Needs.
+  const [volunteerJump, setVolunteerJump] = useState<{ sub: 'general' | 'prayer'; n: number } | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
   const [view, setView] = useState<View>(
@@ -366,10 +368,16 @@ export function PartnershipsRoom() {
             <PartnershipEventsTab key={eventsTabKey} onBecomePartner={addConnectionToDirectory} />
           )}
           {activeTab === 'prayer' && <PrayerMeetingTab />}
-          {activeTab === 'volunteers' && <VolunteersTab onOpenPartner={openPartner} />}
+          {activeTab === 'volunteers' && <VolunteersTab key={volunteerJump?.n ?? 0} onOpenPartner={openPartner} initialSub={volunteerJump?.sub ?? 'overview'} openNeeds={!!volunteerJump} />}
           {activeTab === 'calendar' && (
             <div>
-              <CommsProductionCalendar profiles={profiles} />
+              <CommsProductionCalendar
+                profiles={profiles}
+                onOpenVolunteerNeed={(program) => {
+                  setVolunteerJump({ sub: program === 'partnerships' ? 'prayer' : 'general', n: Date.now() });
+                  setActiveTab('volunteers');
+                }}
+              />
             </div>
           )}
         </div>
