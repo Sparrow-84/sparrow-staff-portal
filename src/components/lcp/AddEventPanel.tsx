@@ -81,7 +81,7 @@ export function AddEventPanel({ open, currentUserId, profiles, onClose, onCreate
   const [location, setLocation] = useState('');
   const [mandatory, setMandatory] = useState(true);
   const [familyVisible, setFamilyVisible] = useState(false);
-  // NOTE: restore showOnOrgCal state after the Systems Admin runs migration 0039
+  // NOTE: restore showOnOrgCal state after the Workspace Admin runs migration 0039
   // const [showOnOrgCal, setShowOnOrgCal] = useState(false);
 
   // Attendees — same pattern as AddOrgEventPanel; picked staff get RSVP'd on
@@ -155,7 +155,7 @@ export function AddEventPanel({ open, currentUserId, profiles, onClose, onCreate
         mandatory,
         recurrence_id: recurrenceId,
         lcp_family_visible: familyVisible,
-        // NOTE: restore show_on_org_calendar: showOnOrgCal after the Systems Admin runs migration 0039
+        // NOTE: restore show_on_org_calendar: showOnOrgCal after the Workspace Admin runs migration 0039
         created_by: currentUserId,
       }));
 
@@ -386,7 +386,7 @@ export function AddEventPanel({ open, currentUserId, profiles, onClose, onCreate
           <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">You're always added as attending. Selected staff will be notified.</p>
         </div>
 
-        {/* NOTE: restore this checkbox after the Systems Admin runs migration 0039
+        {/* NOTE: restore this checkbox after the Workspace Admin runs migration 0039
         <label className="flex cursor-pointer items-center gap-2.5 text-sm text-sparrow-ink dark:text-sparrow-dark-ink">
           <input
             type="checkbox"

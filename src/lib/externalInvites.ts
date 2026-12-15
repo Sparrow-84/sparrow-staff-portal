@@ -22,7 +22,7 @@ export async function fetchExternalInvites(eventId: string): Promise<ExternalInv
 /**
  * Sends a branded calendar invite email to someone outside Sparrow, from the current
  * user's own real @sparrowinc.org address (via domain-delegated Gmail send in the
- * send-external-invite edge function), and records it here on success. Requires the Systems Admin
+ * send-external-invite edge function), and records it here on success. Requires the Workspace Admin
  * to have configured Workspace domain-wide delegation + the service account secret --
  * until then this will fail with a clear "not configured" error, not silently no-op.
  */

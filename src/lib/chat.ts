@@ -27,7 +27,7 @@ export interface ChatMessage {
   voice_url: string | null;
   voice_duration: number | null;
   image_url: string | null;
-  // Added by migration 0054 — null-safe until the Systems Admin runs it
+  // Added by migration 0054 — null-safe until the Workspace Admin runs it
   reply_to_id: string | null;
   edited_at: string | null;
   created_at: string;

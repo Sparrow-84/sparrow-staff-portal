@@ -29,7 +29,7 @@ const SUB_DETAIL_COLS = `
 
 // Pre-0228 shape (no created_by column yet). Used as a fallback so the
 // inventory forms keep working in the window between this code deploying
-// and the Systems Admin running migration 0228. Safe to delete once 0228 is confirmed.
+// and the Workspace Admin running migration 0228. Safe to delete once 0228 is confirmed.
 const SUB_DETAIL_COLS_PRE_0228 = `
   *,
   location:inv_locations(${LOC_COLS}),

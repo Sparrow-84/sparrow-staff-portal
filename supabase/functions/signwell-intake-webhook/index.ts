@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 // LCP intake: SignWell -> portal status updates (design session 2026-11-30).
-// Inbound webhook from SignWell, NOT a signed-in user: the Systems Admin must turn OFF
+// Inbound webhook from SignWell, NOT a signed-in user: the Workspace Admin must turn OFF
 // "Enforce JWT Verification" for this function (same as givebutter-webhook).
 //
 // Authenticity: SignWell sends event.hash = hex HMAC-SHA256 of

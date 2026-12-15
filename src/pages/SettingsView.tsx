@@ -225,7 +225,7 @@ export function SettingsView() {
         <section className="rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card">
           <h2 className="mb-3 text-sm font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">My Profile</h2>
           <p className="mb-4 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-            Visible to all staff on the Team page. Your role description is set by the Operations Manager.
+            Visible to all staff on the Team page. Your role description is set by the Systems Admin.
           </p>
 
           {profile.role_description && (

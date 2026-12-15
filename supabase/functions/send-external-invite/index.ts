@@ -8,7 +8,7 @@ import { SignJWT, importPKCS8 } from 'https://esm.sh/jose@5';
 // Sent folder just like anything else they've sent, and a reply goes straight to their
 // normal inbox — nothing Sparrow-specific to check. See Design Session E, part 1.
 //
-// Requires the Systems Admin to have configured, on the Workspace admin side: a Google Cloud service
+// Requires the Workspace Admin to have configured, on the Workspace admin side: a Google Cloud service
 // account with domain-wide delegation authorized for the gmail.send and
 // gmail.settings.basic scopes, its JSON key stored here as GOOGLE_SERVICE_ACCOUNT_JSON.
 // Until that exists, this returns a clear "not configured" error rather than silently
@@ -270,7 +270,7 @@ async function handle(req: Request): Promise<Response> {
   const serviceAccountJson = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_JSON');
   if (!serviceAccountJson) {
     return new Response(JSON.stringify({
-      error: 'Outside invites aren\'t set up yet — the Systems Admin needs to configure Google Workspace domain-wide delegation first.',
+      error: 'Outside invites aren\'t set up yet — the Workspace Admin needs to configure Google Workspace domain-wide delegation first.',
     }), { status: 200 });
   }
 
