@@ -93,6 +93,8 @@ export function AddPartnerPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
+  // The person is already in Partnerships › Volunteers: reuse that record instead of making a second one.
+  const [dupVolunteer, setDupVolunteer] = useState<{ id: string; name: string } | null>(null);
   // Only offered when prefilled from a connection/contact that names an organization: is the
   // Directory record for the organization (person becomes its contact) or the person themself?
   const [recordFor, setRecordFor] = useState<'org' | 'person'>('org');
@@ -177,6 +179,21 @@ export function AddPartnerPanel({
     }
   }
 
+  async function reuseVolunteerRecord() {
+    if (!dupVolunteer) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await updatePartner(dupVolunteer.id, categoriesPatch({ sub_category: subCategory || 'individual' }, [...categories, 'volunteer']));
+      onCreated(dupVolunteer.id);
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update the record.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function save() {
     if (!validate() || categories.length === 0) return;
     const trimmedName = name.trim();
@@ -186,7 +203,14 @@ export function AddPartnerPanel({
     if (!duplicateWarning) {
       setBusy(true);
       try {
+        setDupVolunteer(null);
         const dup = await findPossibleDuplicatePartner(trimmedName, email.trim() || null);
+        if (dup && dup.type === 'volunteer' && !(dup.secondary_types ?? []).length) {
+          setDupVolunteer({ id: dup.id, name: dup.name });
+          setDuplicateWarning(`${dup.name} is already a volunteer. Use their info, or click "Add anyway" for a separate record.`);
+          setBusy(false);
+          return;
+        }
         if (dup) {
           setDuplicateWarning(`"${dup.name}" is already in the Directory. Click "Add anyway" to add this as a separate record.`);
           setBusy(false);
@@ -268,6 +292,11 @@ export function AddPartnerPanel({
         <div className="space-y-2">
           {missingMessage && <p className="text-sm text-priority-p1">{missingMessage}</p>}
           {duplicateWarning && <p className="text-sm text-priority-p1">{duplicateWarning}</p>}
+          {duplicateWarning && dupVolunteer && categories.length > 0 && (
+            <button type="button" className="btn-secondary w-full" disabled={busy} onClick={() => void reuseVolunteerRecord()}>
+              Yes, use {dupVolunteer.name}'s info
+            </button>
+          )}
           {categories.length > 0 && !isPerson && (
             <label className="flex items-start gap-2 text-sm">
               <input
@@ -368,7 +397,7 @@ export function AddPartnerPanel({
         <div id="pa-type" tabIndex={-1}>
           <label className="field-label field-label-required">Categories</label>
           <MultiSelectDropdown
-            options={PARTNER_TYPES.map((t) => ({ value: t, label: PARTNER_TYPE[t].label, icon: PARTNER_TYPE[t].icon }))}
+            options={PARTNER_TYPES.filter((t) => t !== 'volunteer').map((t) => ({ value: t, label: PARTNER_TYPE[t].label, icon: PARTNER_TYPE[t].icon }))}
             selected={categories}
             onChange={(next) => pickCategories(next as PartnerType[])}
             placeholder="Pick one or more"

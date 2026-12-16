@@ -55,6 +55,19 @@ export interface VolunteerRole {
   requirement_keys: string[];
   active: boolean;
   sort: number;
+  /** Link to the full role description (Google Doc), the same text used for advertising (0265). */
+  full_description_url?: string | null;
+  /** "Looking for more people": shows under Open volunteer positions and in the volunteer app (0265). */
+  looking_for_more?: boolean;
+  looking_changed_at?: string | null;
+}
+
+/** A volunteer tapped "I'm interested" on an open role in the app (0265). */
+export interface VolunteerInterest {
+  partner_id: string;
+  role_id: string;
+  created_at: string;
+  handled_at: string | null;
 }
 
 export interface VolunteerPerson {
@@ -145,10 +158,12 @@ export interface VolunteerData {
   steps: VolunteerStepCheck[];
   /** Hours logged this calendar year, by person (0260; empty before it runs). */
   hoursThisYear: Map<string, number>;
+  /** "I'm interested" taps from the volunteer app (0265; empty before it runs). */
+  interest: VolunteerInterest[];
 }
 
 const EMPTY: VolunteerData = {
-  available: false, programs: [], requirements: [], roles: [], people: [], assignments: [], items: [], steps: [], hoursThisYear: new Map(),
+  available: false, programs: [], requirements: [], roles: [], people: [], assignments: [], items: [], steps: [], hoursThisYear: new Map(), interest: [],
 };
 
 /** True when the error means migration 0257 hasn't run yet. */
@@ -195,9 +210,11 @@ export async function fetchVolunteerData(): Promise<VolunteerData> {
   for (const h of (hrs ?? []) as { partner_id: string; hours: number }[]) {
     hoursThisYear.set(h.partner_id, (hoursThisYear.get(h.partner_id) ?? 0) + Number(h.hours));
   }
+  const { data: intr } = await supabase.from('volunteer_role_interest').select('*').is('handled_at', null);
   return {
     ...catalog,
     hoursThisYear,
+    interest: (intr ?? []) as VolunteerInterest[],
     people: ((pe.data ?? []) as VolunteerPerson[]).sort((a, b) => (a.partner?.name ?? '').localeCompare(b.partner?.name ?? '')),
     assignments: (as.data ?? []) as VolunteerAssignment[],
     items: (it.data ?? []) as VolunteerItem[],
@@ -288,7 +305,7 @@ export function personRequirements(
 
 // ─── "Needs you" for Partnerships ────────────────────────────────────
 
-export type NeedKind = 'inquiry' | 'ready_to_send' | 'waiting' | 'screening' | 'cleared' | 'expiring' | 'declined' | 'stepping_back';
+export type NeedKind = 'inquiry' | 'ready_to_send' | 'waiting' | 'screening' | 'cleared' | 'expiring' | 'declined' | 'stepping_back' | 'interested';
 
 export interface PartnershipsNeed {
   key: string;
@@ -300,6 +317,7 @@ export interface PartnershipsNeed {
   tone: 'green' | 'gold' | 'red' | 'gray';
   assignmentId?: string;
   requirementKey?: string;
+  roleId?: string;
   reminderSentAt?: string | null;
   sortKey: number;
 }
@@ -363,6 +381,16 @@ export function partnershipsNeeds(data: VolunteerData, today = localDate()): Par
       out.push({ key: `end:${a.id}`, kind: 'stepping_back', partnerId: a.partner_id, name, assignmentId: a.id, tone: 'gray',
         chip: `${prog} marked done`, text: `${name} is stepping back from ${role?.name ?? prog}. Close out the record and say thank you.`, sortKey: 5 });
     }
+  }
+
+  // "I'm interested" from the volunteer app, until they have that role or someone marks it handled.
+  for (const i of data.interest ?? []) {
+    if (i.handled_at) continue;
+    if (data.assignments.some((a) => a.partner_id === i.partner_id && a.role_id === i.role_id && isOpenAssignment(a))) continue;
+    const role = data.roles.find((r) => r.id === i.role_id);
+    const name = nameOf(i.partner_id);
+    out.push({ key: `int:${i.partner_id}:${i.role_id}`, kind: 'interested', partnerId: i.partner_id, name, roleId: i.role_id, tone: 'green',
+      chip: 'Interested', text: `${name} is interested in ${programLabel(data.programs, role?.program_key ?? '')} · ${role?.name ?? 'a role'} (volunteer app).`, sortKey: 3 });
   }
 
   // Expiring paperwork (60 / 30 / 14 days), for people still serving or being screened.
@@ -507,7 +535,7 @@ export function reminderMailto(email: string | null, firstName: string, label: s
   return `mailto:${encodeURIComponent(email ?? '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-// ─── Catalog writes (Roles & paperwork) ──────────────────────────────
+// ─── Catalog writes (Setup) ──────────────────────────────────────
 
 export async function saveRole(role: Partial<VolunteerRole> & { program_key: string; name: string }): Promise<void> {
   const row = {
@@ -519,6 +547,8 @@ export async function saveRole(role: Partial<VolunteerRole> & { program_key: str
     requirement_keys: role.requirement_keys ?? [],
     active: role.active ?? true,
     sort: role.sort ?? 100,
+    // Only sent once 0265 has added the column (it's on the row, or was filled in).
+    ...('full_description_url' in role ? { full_description_url: role.full_description_url?.trim() || null } : {}),
   };
   const q = role.id
     ? supabase.from('volunteer_roles').update(row).eq('id', role.id)
@@ -684,4 +714,69 @@ export async function staffLogHours(partnerId: string, date: string, hours: numb
 
 export async function staffDeleteHours(id: string): Promise<void> {
   await rpc('volunteer_staff_delete_hours', { p_id: id });
+}
+
+// ─── Round 2 (0265): open positions, interest, contact, departments ───
+
+/** A room (or Partnerships) switches "Looking for more people" on or off. */
+export async function setRoleLooking(roleId: string, on: boolean): Promise<void> {
+  await rpc('volunteer_set_looking', { p_role: roleId, p_on: on });
+}
+
+export async function markInterestHandled(partnerId: string, roleId: string): Promise<void> {
+  const { error } = await supabase
+    .from('volunteer_role_interest')
+    .update({ handled_at: new Date().toISOString() })
+    .eq('partner_id', partnerId)
+    .eq('role_id', roleId);
+  if (error) throw new Error(error.message);
+}
+
+/** Contact info lives on the person's one shared record (also used by the Directory). */
+export async function updateVolunteerContact(partnerId: string, patch: { name: string; email: string; phone: string }): Promise<void> {
+  const name = patch.name.trim();
+  if (!name) throw new Error('A name is required.');
+  const { error } = await supabase
+    .from('partners')
+    .update({ name, email: patch.email.trim() || null, phone: patch.phone.trim() || null })
+    .eq('id', partnerId);
+  if (error) throw new Error(error.message);
+}
+
+/** A volunteer who also becomes a donor or community partner: same record, now listed in the Directory too. */
+export async function addVolunteerToDirectoryAs(partnerId: string, kind: 'donor' | 'community'): Promise<void> {
+  const { data, error } = await supabase.from('partners').select('type, secondary_types, sub_category').eq('id', partnerId).single();
+  if (error) throw new Error(error.message);
+  const p = data as { type: string; secondary_types: string[] | null; sub_category: string | null };
+  const all = new Set([p.type, ...(p.secondary_types ?? []), kind]);
+  const ordered = ['donor', 'community', 'volunteer'].filter((t) => all.has(t));
+  const [type, ...secondary_types] = ordered;
+  const { error: ue } = await supabase
+    .from('partners')
+    .update({ type, secondary_types, sub_category: p.sub_category ?? 'individual' })
+    .eq('id', partnerId);
+  if (ue) throw new Error(ue.message);
+}
+
+/** The three department columns of the volunteer directory. General belongs to Partnerships. */
+export type VolunteerDept = 'partnerships' | 'lcp' | 'toc';
+export const VOLUNTEER_DEPTS: { key: VolunteerDept; label: string; chip: string; head: string }[] = [
+  { key: 'partnerships', label: 'Partnerships', chip: 'bg-[#FFF1CC] text-[#7A5200] dark:bg-[#3a2e10] dark:text-[#F0C860]', head: 'bg-[#FFF8E5] text-[#7A5200] dark:bg-[#2c2410] dark:text-[#F0C860]' },
+  { key: 'lcp', label: 'LCP', chip: 'bg-[#E3F0E7] text-sparrow-green dark:bg-[#18301f] dark:text-sparrow-dark-green', head: 'bg-[#EEF6F1] text-sparrow-green dark:bg-[#142619] dark:text-sparrow-dark-green' },
+  { key: 'toc', label: 'Twin Oaks', chip: 'bg-[#E8EBFA] text-[#343A8C] dark:bg-[#1d2142] dark:text-[#A9B0F0]', head: 'bg-[#F1F3FC] text-[#343A8C] dark:bg-[#181b36] dark:text-[#A9B0F0]' },
+];
+export function deptOfProgram(programs: VolunteerProgram[], key: string): VolunteerDept {
+  const room = programs.find((p) => p.key === key)?.room;
+  return room === 'lcp' ? 'lcp' : room === 'twin-oaks' ? 'toc' : 'partnerships';
+}
+
+/** Where someone is overall, for the directory list. */
+export function stageLabel(person: VolunteerPerson, assignments: VolunteerAssignment[]): string {
+  const mine = assignments.filter((a) => a.partner_id === person.partner_id);
+  if (person.status === 'stepped_back') return 'Stepped back';
+  if (mine.some((a) => a.status === 'active')) return 'Active';
+  if (mine.some((a) => a.status === 'screening')) return 'Screening';
+  if (mine.some((a) => a.status === 'meeting')) return 'Meeting the program';
+  if (person.status === 'inquiry') return 'New inquiry';
+  return 'General paperwork';
 }

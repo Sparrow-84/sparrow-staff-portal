@@ -3,7 +3,7 @@ import { useRequiredFields } from '@/hooks/useRequiredFields';
 import { localDate } from '@/lib/date';
 import type { Profile } from '@/lib/types';
 import { deletePartner, deleteTouchpoint, fetchDonations, fetchTouchpoints, logTouchpoint, mergePartners, updatePartner, updateTouchpoint } from '@/lib/partnerships';
-import { syncPrayerVolunteersFromDirectory } from '@/lib/prayer';
+import { supabase } from '@/lib/supabase';
 import { NotesConflict } from './NotesConflict';
 import { saveNotesIfUnchanged } from '@/lib/partner-notes';
 import {
@@ -16,9 +16,6 @@ import {
   PARTNER_TYPES,
   STEWARDSHIP,
   SUB_CATEGORIES_FOR_TYPE,
-  VOLUNTEER_SUB_CATEGORIES,
-  VOLUNTEER_SUB_CATEGORY,
-  type VolunteerSubCategory,
   TOUCHPOINT_METHOD,
   TOUCHPOINT_METHODS,
   categoriesPatch,
@@ -93,6 +90,7 @@ export function PartnerDetailPanel({
   interests = [],
   selectedInterestIds = [],
   onInterestsCreated,
+  onOpenVolunteer,
 }: {
   open: boolean;
   partner: Partner | null;
@@ -105,8 +103,29 @@ export function PartnerDetailPanel({
   interests?: PartnershipInterest[];
   selectedInterestIds?: string[];
   onInterestsCreated?: () => void;
+  /** Opens this person in Partnerships › Volunteers (their roles are managed there). */
+  onOpenVolunteer?: (partnerId: string) => void;
 }) {
   const [touchpoints, setTouchpoints] = useState<Touchpoint[]>([]);
+  // Their volunteer roles, read-only here (0257+). Empty for anyone without access or roles.
+  const [volRoles, setVolRoles] = useState<string[]>([]);
+  useEffect(() => {
+    setVolRoles([]);
+    if (!partner?.id) return;
+    let cancelled = false;
+    void supabase
+      .from('volunteer_assignments')
+      .select('status, role:volunteer_roles(name), program:volunteer_programs(label)')
+      .eq('partner_id', partner.id)
+      .in('status', ['meeting', 'screening', 'active'])
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        type Row = { status: string; role: { name: string } | { name: string }[] | null; program: { label: string } | { label: string }[] | null };
+        const one = <T,>(x: T | T[] | null): T | null => (Array.isArray(x) ? x[0] ?? null : x);
+        setVolRoles((data as Row[]).map((r) => `${one(r.program)?.label ?? ''} · ${one(r.role)?.name ?? (r.status === 'meeting' ? 'getting started' : 'role not set')}`));
+      });
+    return () => { cancelled = true; };
+  }, [partner?.id]);
   const [donations, setDonations] = useState<Donation[]>([]);
   const [busy, setBusy] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -515,10 +534,15 @@ export function PartnerDetailPanel({
           <div>
             <span className="field-label">Categories</span>
             {/* All equal, no "main" one. Removing one keeps everything else on the record. */}
+            {/* Volunteer isn't picked here any more: it follows the person's roles in Partnerships › Volunteers. */}
             <MultiSelectDropdown
-              options={PARTNER_TYPES.map((t) => ({ value: t, label: PARTNER_TYPE[t].label, icon: PARTNER_TYPE[t].icon }))}
-              selected={categories}
-              onChange={(next) => { if (next.length > 0) void patch(categoriesPatch(partner, next as PartnerType[])); }}
+              options={PARTNER_TYPES.filter((t) => t !== 'volunteer').map((t) => ({ value: t, label: PARTNER_TYPE[t].label, icon: PARTNER_TYPE[t].icon }))}
+              selected={categories.filter((t) => t !== 'volunteer')}
+              onChange={(next) => {
+                const keepVolunteer = categories.includes('volunteer');
+                const all = [...(next as PartnerType[]), ...(keepVolunteer ? (['volunteer'] as PartnerType[]) : [])];
+                if (all.length > 0) void patch(categoriesPatch(partner, all));
+              }}
               disabled={busy}
               placeholder="Pick at least one"
             />
@@ -543,15 +567,13 @@ export function PartnerDetailPanel({
               )}
               {categories.includes('volunteer') && (
                 <div>
-                  <span className="field-label">Volunteer sub-categories</span>
-                  <MultiSelectDropdown
-                    options={VOLUNTEER_SUB_CATEGORIES.map((v) => ({ value: v, label: VOLUNTEER_SUB_CATEGORY[v] }))}
-                    selected={partner.volunteer_sub_categories ?? []}
-                    onChange={(next) => void patch({ volunteer_sub_categories: next as VolunteerSubCategory[] })}
-                    onClose={() => void syncPrayerVolunteersFromDirectory().then(onChanged).catch(() => undefined)}
-                    disabled={busy}
-                    placeholder="Pick at least one"
-                  />
+                  <span className="field-label">Also volunteers</span>
+                  <p className="text-sm">{volRoles.length ? volRoles.join(', ') : 'Volunteer'}</p>
+                  {onOpenVolunteer && (
+                    <button type="button" className="text-xs text-sparrow-green hover:underline dark:text-sparrow-dark-green" onClick={() => onOpenVolunteer(partner.id)}>
+                      Open in Volunteers →
+                    </button>
+                  )}
                 </div>
               )}
             </div>

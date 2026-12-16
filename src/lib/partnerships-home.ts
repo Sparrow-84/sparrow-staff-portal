@@ -40,7 +40,7 @@ export interface HomeItem {
   /** Set on a 'reminder' (any other open Partnerships task): Done closes that task. */
   taskRef?: string;
   /** Set on a prayer check-in reminder: the roster volunteer it's about, so Home can offer
-   *  the same Snooze / Move off prayer team buttons as the Prayer Team tab. */
+   *  the same Snooze / Move off prayer team buttons as the Prayer team roster. */
   prayerVolunteerId?: string;
   /** A reminder's pre-written, ready-to-send message (prayer check-ins), shown with a Copy
    *  button. Empty until migration 0210 runs. */

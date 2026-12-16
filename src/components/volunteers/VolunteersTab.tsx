@@ -1,7 +1,8 @@
 // Partnerships › Volunteers. The front door + paperwork for every volunteer:
-//   Overview — Needs you, Coming in (steps 1–4), Active volunteers
-//   General / Prayer — the program views Partnerships' room runs itself
-//   Roles & paperwork — leads, roles, requirements
+//   Overview     — Open volunteer positions, Needs you, Coming in (steps 1–4), the volunteer directory
+//   Setup        — Volunteer Roles, Volunteer Forms, Staff in Charge (Partnerships only)
+//   Prayer team  — the roster and meeting log (was its own Prayer Team tab)
+//   General      — Sparrow General volunteers, run by Partnerships
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { fetchProfiles } from '@/lib/data';
@@ -11,26 +12,32 @@ import {
   addRoleDirect,
   closeOut,
   createVolunteer,
+  deptOfProgram,
   fetchDirectoryVolunteersNotSetUp,
   fetchVolunteerData,
   isItemDone,
   isOpenAssignment,
+  markInterestHandled,
   nudgeProgram,
   partnershipsNeeds,
+  personRequirements,
   programLabel,
   runVolunteerReminders,
+  stageLabel,
+  VOLUNTEER_DEPTS,
   type PartnershipsNeed,
   type VolunteerData,
 } from '@/lib/volunteers';
+import { PrayerMeetingTab } from '@/components/partnerships/PrayerMeetingTab';
 import { ProgramVolunteers } from './ProgramVolunteers';
 import { ReminderButton } from './VolunteerEmailButtons';
 import { VolunteerEmailComposer } from './VolunteerEmailComposer';
 import type { VolunteerEmailKind } from '@/lib/volunteer-emails';
 import { supabase } from '@/lib/supabase';
 import { VolunteerRecordPanel } from './VolunteerRecordPanel';
-import { VolunteerRolesTab } from './VolunteerRolesTab';
+import { VolunteerSetupTab } from './VolunteerSetupTab';
 
-type Sub = 'overview' | 'general' | 'prayer' | 'roles';
+export type VolunteersSub = 'overview' | 'setup' | 'prayer' | 'general';
 
 const TONE: Record<PartnershipsNeed['tone'], string> = {
   green: 'bg-sparrow-sage text-sparrow-green dark:bg-sparrow-dark-surface2 dark:text-sparrow-dark-green',
@@ -39,17 +46,27 @@ const TONE: Record<PartnershipsNeed['tone'], string> = {
   gray: 'bg-sparrow-mist text-sparrow-gray dark:bg-sparrow-dark-surface2 dark:text-sparrow-dark-gray',
 };
 
-export function VolunteersTab({ onOpenPartner, directoryVersion = 0, initialSub = 'overview', openNeeds = false }: { onOpenPartner?: (id: string) => void; directoryVersion?: number; initialSub?: 'overview' | 'general' | 'prayer' | 'roles'; openNeeds?: boolean }) {
+export function VolunteersTab({
+  onOpenPartner, directoryVersion = 0, initialSub = 'overview', openNeeds = false, initialOpenId = null,
+}: {
+  onOpenPartner?: (id: string) => void;
+  directoryVersion?: number;
+  initialSub?: VolunteersSub;
+  openNeeds?: boolean;
+  /** Open this person's record as soon as the tab loads (e.g. from the Directory). */
+  initialOpenId?: string | null;
+}) {
   const { profile } = useAuth();
   const [data, setData] = useState<VolunteerData | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [notSetUp, setNotSetUp] = useState<{ id: string; name: string; email: string | null }[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [sub, setSub] = useState<Sub>(initialSub);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [sub, setSub] = useState<VolunteersSub>(initialSub);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId);
   const [addOpen, setAddOpen] = useState(false);
   const [crewOpen, setCrewOpen] = useState(false);
-  const [filter, setFilter] = useState<string>('all');
+  const [search, setSearch] = useState('');
+  const [copied, setCopied] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [composer, setComposer] = useState<{ kind: VolunteerEmailKind; partnerId: string; assignmentId?: string } | null>(null);
 
@@ -112,18 +129,32 @@ export function VolunteersTab({ onOpenPartner, directoryVersion = 0, initialSub 
   };
   const everyone = data.requirements.filter((r) => r.active && r.handled_by === 'partnerships' && r.applies === 'everyone');
   const activeIds = [...new Set(data.assignments.filter((a) => a.status === 'active').map((a) => a.partner_id))];
-  const activeRows = activeIds
-    .map((pid) => {
-      const as = data.assignments.filter((a) => a.partner_id === pid && a.status === 'active');
-      const bg = data.items.find((i) => i.partner_id === pid && i.requirement_key === 'bg_check');
-      const exp = data.items
-        .filter((i) => i.partner_id === pid && i.expires_on && i.done_on)
-        .sort((x, y) => (x.expires_on! < y.expires_on! ? -1 : 1))[0];
-      return { pid, name: nameOf(pid), as, bg, exp };
-    })
-    .filter((r) => filter === 'all' || r.as.some((a) => a.program_key === filter))
-    .sort((a, b) => a.name.localeCompare(b.name));
   const steppedBack = people.filter((p) => p.status === 'stepped_back');
+  const openPositions = data.roles.filter((r) => r.active && r.looking_for_more);
+
+  // The volunteer directory: everyone not stepped back, with roles under their department.
+  const q = search.trim().toLowerCase();
+  const directory = people
+    .filter((p) => p.status !== 'stepped_back')
+    .filter((p) => !q || (p.partner?.name ?? '').toLowerCase().includes(q) || (p.partner?.email ?? '').toLowerCase().includes(q))
+    .map((p) => {
+      const mine = openOf(p.partner_id);
+      const missing = personRequirements(p.partner_id, data).filter(
+        (r) => !isItemDone(data.items.find((i) => i.partner_id === p.partner_id && i.requirement_key === r.key)),
+      );
+      return { p, mine, missing, stage: stageLabel(p, data.assignments) };
+    })
+    .sort((a, b) => (a.p.partner?.name ?? '').localeCompare(b.p.partner?.name ?? ''));
+
+  async function copyEmails() {
+    const emails = directory.map((r) => r.p.partner?.email).filter((e): e is string => !!e);
+    try {
+      await navigator.clipboard.writeText(emails.join(', '));
+      setCopied(`Copied ${emails.length} email${emails.length === 1 ? '' : 's'}.`);
+    } catch {
+      setCopied(emails.join(', '));
+    }
+  }
 
   const fmt = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -131,7 +162,7 @@ export function VolunteersTab({ onOpenPartner, directoryVersion = 0, initialSub 
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
         <div className="inline-flex flex-wrap rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-1 text-sm">
-          {([['overview', 'Overview'], ['general', 'General volunteers'], ['prayer', 'Prayer team'], ['roles', 'Roles & paperwork']] as const).map(([k, label]) => (
+          {([['overview', 'Overview'], ['setup', 'Setup'], ['prayer', 'Prayer team'], ['general', 'General volunteers']] as const).map(([k, label]) => (
             <button key={k} type="button" onClick={() => setSub(k)}
               className={`rounded-md px-3 py-1 font-medium ${sub === k ? 'bg-white dark:bg-sparrow-dark-surface text-sparrow-ink dark:text-sparrow-dark-ink shadow-sm' : 'text-sparrow-gray dark:text-sparrow-dark-gray'}`}>
               {label}
@@ -147,8 +178,13 @@ export function VolunteersTab({ onOpenPartner, directoryVersion = 0, initialSub 
       </div>
 
       {sub === 'general' && <ProgramVolunteers program="general" onChanged={load} initialSection={openNeeds ? 'needs' : 'people'} />}
-      {sub === 'prayer' && <ProgramVolunteers program="partnerships" onChanged={load} initialSection={openNeeds ? 'needs' : 'people'} />}
-      {sub === 'roles' && <VolunteerRolesTab data={data} profiles={profiles} onChanged={load} />}
+      {sub === 'prayer' && (
+        <div className="space-y-4">
+          <ProgramVolunteers program="partnerships" onChanged={load} toMeetOnly />
+          <PrayerMeetingTab onOpenRecord={(pid) => setOpenId(pid)} />
+        </div>
+      )}
+      {sub === 'setup' && <VolunteerSetupTab data={data} profiles={profiles} onChanged={load} />}
 
       {sub === 'overview' && (
         <>
@@ -158,6 +194,25 @@ export function VolunteersTab({ onOpenPartner, directoryVersion = 0, initialSub 
             <Stat label="Expiring in 60 days" value={needs.filter((n) => n.kind === 'expiring').length} gold />
             <Stat label="Hours this year" value={Math.round([...data.hoursThisYear.values()].reduce((a, b) => a + b, 0))} />
           </div>
+
+          {/* Open volunteer positions */}
+          <section className="rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card sm:p-5">
+            <h2 className="font-serif text-lg font-semibold">Open volunteer positions</h2>
+            {openPositions.length === 0 ? (
+              <p className="mt-1 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">None right now. Each room turns "Looking for more people" on for its roles.</p>
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {openPositions.map((r) => {
+                  const dept = VOLUNTEER_DEPTS.find((d) => d.key === deptOfProgram(data.programs, r.program_key))!;
+                  return (
+                    <span key={r.id} className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${dept.chip}`}>
+                      {programLabel(data.programs, r.program_key)} · {r.name}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+          </section>
 
           {/* Needs you */}
           <section className="rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card sm:p-5">
@@ -194,6 +249,10 @@ export function VolunteersTab({ onOpenPartner, directoryVersion = 0, initialSub 
                       <button type="button" className="btn-secondary !py-1 text-xs" disabled={busyKey === n.key}
                         onClick={() => void act(n.key, () => nudgeProgram(n.assignmentId!))}>Nudge</button>
                     )}
+                    {n.kind === 'interested' && n.roleId && (
+                      <button type="button" className="btn-ghost !py-1 text-xs" disabled={busyKey === n.key}
+                        onClick={() => void act(n.key, () => markInterestHandled(n.partnerId, n.roleId!))}>Done</button>
+                    )}
                     {n.kind === 'expiring' && n.requirementKey && (() => {
                       const item = data.items.find((i) => i.partner_id === n.partnerId && i.requirement_key === n.requirementKey);
                       const person = data.people.find((p) => p.partner_id === n.partnerId);
@@ -214,7 +273,7 @@ export function VolunteersTab({ onOpenPartner, directoryVersion = 0, initialSub 
               </ul>
             )}
             <p className="mt-2 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-              These also show on Partnerships Home and in the volunteer lead's Incoming tasks. Anyone with Partnerships access can handle them.
+              These also show on Partnerships Home and in the staff in charge's Incoming tasks. Anyone with Partnerships access can handle them.
             </p>
           </section>
 
@@ -250,56 +309,65 @@ export function VolunteersTab({ onOpenPartner, directoryVersion = 0, initialSub 
             </p>
           </section>
 
-          {/* Active */}
+          {/* The volunteer directory */}
           <section className="rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card sm:p-5">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="mr-2 font-serif text-lg font-semibold">Active volunteers</h2>
-              {[{ key: 'all', label: 'All' }, ...data.programs.map((p) => ({ key: p.key, label: p.key === 'partnerships' ? 'Prayer' : p.label }))].map((f) => (
-                <button key={f.key} type="button" onClick={() => setFilter(f.key)}
-                  className={`rounded-full px-3 py-0.5 text-xs font-medium ${filter === f.key ? 'bg-sparrow-green text-white' : 'bg-sparrow-mist dark:bg-sparrow-dark-surface2 text-sparrow-gray dark:text-sparrow-dark-gray'}`}>
-                  {f.label}
-                </button>
-              ))}
+              <h2 className="mr-2 font-serif text-lg font-semibold">All volunteers ({directory.length})</h2>
+              <input className="field-input !mt-0 !w-56" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or email…" aria-label="Search volunteers" />
+              <button type="button" className="btn-secondary ml-auto" onClick={() => void copyEmails()}>Copy emails</button>
             </div>
+            {copied && <p className="mt-2 break-all text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{copied}</p>}
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
+              <table className="w-full min-w-[760px] text-sm">
                 <thead>
                   <tr className="border-b border-sparrow-rule dark:border-sparrow-dark-border text-left text-xs uppercase tracking-wide text-sparrow-gray dark:text-sparrow-dark-gray">
                     <th className="py-2 pr-3 font-medium">Name</th>
-                    <th className="py-2 pr-3 font-medium">Roles</th>
-                    <th className="py-2 pr-3 font-medium">Background check</th>
-                    <th className="py-2 pr-3 font-medium">Next thing to renew</th>
-                    <th className="py-2 font-medium">Hours (yr)</th>
+                    {VOLUNTEER_DEPTS.map((d) => <th key={d.key} className={`px-2 py-2 font-medium ${d.head}`}>{d.label}</th>)}
+                    <th className="px-3 py-2 font-medium">Stage</th>
+                    <th className="py-2 pr-3 font-medium">Paperwork</th>
+                    <th className="py-2 text-right font-medium">Hrs (yr)</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {activeRows.length === 0 && (
-                    <tr><td colSpan={5} className="py-3 text-sparrow-gray dark:text-sparrow-dark-gray">No active volunteers yet.</td></tr>
+                  {directory.length === 0 && (
+                    <tr><td colSpan={4 + VOLUNTEER_DEPTS.length} className="py-3 text-sparrow-gray dark:text-sparrow-dark-gray">{q ? 'Nobody matches that search.' : 'No volunteers yet.'}</td></tr>
                   )}
-                  {activeRows.map((r) => (
-                    <tr key={r.pid} className="border-b border-sparrow-rule/60 dark:border-sparrow-dark-border last:border-0">
+                  {directory.map(({ p, mine, missing, stage }) => (
+                    <tr key={p.partner_id} className="border-b border-sparrow-rule/60 dark:border-sparrow-dark-border last:border-0">
                       <td className="py-2.5 pr-3">
-                        <button type="button" className="font-semibold hover:underline" onClick={() => setOpenId(r.pid)}>{r.name}</button>
+                        <button type="button" className="font-semibold hover:underline" onClick={() => setOpenId(p.partner_id)}>{p.partner?.name}</button>
                       </td>
+                      {VOLUNTEER_DEPTS.map((d) => (
+                        <td key={d.key} className="px-2 py-2.5">
+                          <div className="flex flex-wrap gap-1">
+                            {mine.filter((a) => deptOfProgram(data.programs, a.program_key) === d.key).map((a) => {
+                              const role = data.roles.find((r) => r.id === a.role_id)?.name;
+                              const prog = programLabel(data.programs, a.program_key);
+                              // General sits under Partnerships, so name it; elsewhere the column says the program.
+                              const label = `${a.program_key === 'general' ? 'General · ' : ''}${role ?? (a.status === 'meeting' ? `Meeting ${prog}` : 'Role not set')}`;
+                              return (
+                                <span key={a.id} className={`rounded-full px-2 py-0.5 text-xs font-medium ${d.chip} ${a.status === 'active' ? '' : 'opacity-70'}`}>
+                                  {label}{a.status === 'screening' ? ' · screening' : ''}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </td>
+                      ))}
+                      <td className="px-3 py-2.5">{stage}</td>
                       <td className="py-2.5 pr-3">
-                        {r.as.map((a) => `${data.roles.find((x) => x.id === a.role_id)?.name ?? '?'} (${programLabel(data.programs, a.program_key)})`).join(' · ')}
+                        {missing.length === 0
+                          ? <span className="text-sparrow-green dark:text-sparrow-dark-green">All set</span>
+                          : <span className="rounded-full bg-[#FFF3E0] px-2 py-0.5 text-xs font-medium text-[#A85A00] dark:bg-sparrow-dark-surface2 dark:text-sparrow-gold" title={missing.map((m) => m.label).join(', ')}>{missing.length} missing</span>}
                       </td>
-                      <td className="py-2.5 pr-3">
-                        {r.bg?.done_on ? (r.bg.result === 'not_cleared' ? 'Not cleared' : `Cleared ${fmt(r.bg.done_on)}`) : 'Not needed / none'}
-                      </td>
-                      <td className="py-2.5">
-                        {r.exp?.expires_on
-                          ? `${data.requirements.find((q) => q.key === r.exp!.requirement_key)?.label ?? ''} · ${fmt(r.exp.expires_on)}`
-                          : '—'}
-                      </td>
-                      <td className="py-2.5">{data.hoursThisYear.get(r.pid) ?? 0}</td>
+                      <td className="py-2.5 text-right">{Math.round((data.hoursThisYear.get(p.partner_id) ?? 0) * 10) / 10}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
             <p className="mt-2 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-              Each volunteer is still one Directory record. Their Volunteer sub-categories (Prayer, LCP, General) fill in from the roles they hold.
+              Click a name for contact info, paperwork, notes and history. Volunteers live here now, not in the Directory list; someone who's also a donor or partner shows in both.
             </p>
           </section>
 
@@ -471,7 +539,7 @@ function WorkCrewModal({ data, onClose, onDone }: { data: VolunteerData; onClose
 
   async function save() {
     const lines = names.split('\n').map((l) => l.trim()).filter(Boolean);
-    if (!roleId) return setErr('Add a One-time role first (Roles & paperwork).');
+    if (!roleId) return setErr('Add a one-time role first (Setup › Volunteer Roles).');
     if (lines.length === 0) return setErr('Add at least one name.');
     setBusy(true);
     setErr(null);

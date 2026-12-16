@@ -109,7 +109,7 @@ export async function resolvePrayerTasks(volunteerId: string, keepRef?: string, 
   }
 }
 
-/** Snooze from a button (Prayer Team tab or a Home reminder): sets the date and closes any
+/** Snooze from a button (Prayer team roster or a Home reminder): sets the date and closes any
  *  open check-in task, since the snooze is the answer to it. */
 export async function snoozePrayerVolunteer(volunteerId: string, snoozedUntil: string): Promise<void> {
   await updatePrayerVolunteerSnooze(volunteerId, snoozedUntil);
@@ -174,6 +174,18 @@ export async function moveOffPrayerTeam(v: Pick<PrayerVolunteer, 'id' | 'partner
     .eq('id', v.id);
   if (re) throw new Error(re.message);
   await resolvePrayerTasks(v.id);
+  // Close their Prayer role in the volunteer system too (0257+), so both stay in step.
+  if (v.partner_id) {
+    const { data: open } = await supabase
+      .from('volunteer_assignments')
+      .select('id')
+      .eq('partner_id', v.partner_id)
+      .eq('program_key', 'partnerships')
+      .in('status', ['meeting', 'screening', 'active']);
+    for (const a of (open ?? []) as { id: string }[]) {
+      await supabase.rpc('volunteer_close_out', { p_assignment: a.id, p_note: 'Moved off the prayer team' });
+    }
+  }
   return effect;
 }
 

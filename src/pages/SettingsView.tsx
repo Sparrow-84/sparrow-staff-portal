@@ -4,6 +4,7 @@ import { updateMyProfile, normalizeSchedule } from '@/lib/team';
 import { checkPushSubscription, getPushPermission, pushDiagnostics, requestPushPermissionTimed } from '@/lib/push';
 import { applyTheme } from '@/lib/theme';
 import type { ScheduleBlock } from '@/lib/types';
+import { AwaySettings } from '@/components/AwaySettings';
 import {
   fetchGoogleCalendarSyncStatus, regenerateExportToken, setGoogleImportUrl, exportFeedUrl, syncGoogleCalendarImportNow,
 } from '@/lib/googleCalendarSync';
@@ -363,6 +364,8 @@ export function SettingsView() {
         </section>
 
         {/* Push notifications */}
+        <AwaySettings />
+
         <section className="rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card">
           <div className="flex items-start justify-between gap-4">
             <div>

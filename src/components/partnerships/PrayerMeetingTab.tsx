@@ -69,10 +69,12 @@ function shortDate(iso: string): string {
 
 function LogMeetingPanel({
   volunteers,
+  missStreaks,
   onSaved,
   onCancel,
 }: {
   volunteers: PrayerVolunteer[];
+  missStreaks: Record<string, number>;
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -202,7 +204,11 @@ function LogMeetingPanel({
                 className="h-4 w-4 rounded border-sparrow-rule dark:border-sparrow-dark-border text-sparrow-green dark:text-sparrow-dark-green"
               />
               <span className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">{v.full_name}</span>
-              {v.phone && <span className="ml-auto text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{v.phone}</span>}
+              {(missStreaks[v.id] ?? 0) >= 2 && (
+                <span className="rounded-full bg-amber-50 dark:bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                  missed {missStreaks[v.id]} months
+                </span>
+              )}
             </label>
           ))}
         </div>
@@ -234,8 +240,10 @@ function LogMeetingPanel({
 
 type Section = 'meetings' | 'volunteers';
 
-export function PrayerMeetingTab() {
-  const [section, setSection] = useState<Section>('meetings');
+/** Partnerships › Volunteers › Prayer team: People (the roster) and the Meeting log. */
+export function PrayerMeetingTab({ onOpenRecord }: { onOpenRecord?: (partnerId: string) => void } = {}) {
+  const [section, setSection] = useState<Section>('volunteers');
+  const [openRow, setOpenRow] = useState<string | null>(null);
   const [volunteers, setVolunteers] = useState<PrayerVolunteer[]>([]);
   const [meetings, setMeetings] = useState<MeetingWithAttendance[]>([]);
   const [loading, setLoading] = useState(true);
@@ -330,7 +338,7 @@ export function PrayerMeetingTab() {
     <div className="space-y-4">
       {/* Section toggle */}
       <div className="flex gap-1 rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-mist/40 dark:bg-sparrow-dark-surface2 p-0.5 w-fit">
-        {(['meetings', 'volunteers'] as Section[]).map((s) => (
+        {(['volunteers', 'meetings'] as Section[]).map((s) => (
           <button
             key={s}
             onClick={() => setSection(s)}
@@ -338,7 +346,7 @@ export function PrayerMeetingTab() {
               section === s ? 'bg-white dark:bg-sparrow-dark-surface shadow-sm text-sparrow-ink dark:text-sparrow-dark-ink' : 'text-sparrow-gray dark:text-sparrow-dark-gray hover:text-sparrow-ink dark:hover:text-sparrow-dark-ink'
             }`}
           >
-            {s === 'meetings' ? `Meeting log${meetings.length > 0 ? ` (${meetings.length})` : ''}` : `Volunteers (${activeVolunteers.length})`}
+            {s === 'meetings' ? `Meeting log${meetings.length > 0 ? ` (${meetings.length})` : ''}` : `People (${activeVolunteers.length})`}
           </button>
         ))}
       </div>
@@ -379,7 +387,7 @@ export function PrayerMeetingTab() {
               <p>
                 <span className="font-medium text-sparrow-ink dark:text-sparrow-dark-ink">If someone reaches out</span> — anytime,
                 prompted or not — use <span className="font-medium text-sparrow-ink dark:text-sparrow-dark-ink">"Snooze until…"</span>{' '}
-                on their card in the Volunteers tab (or on their reminder on Partnerships Home).
+                on their line under People (or on their reminder on Partnerships Home).
                 Pick the date they said they'd be back (any date is fine if it's open-ended). This pauses the steps above completely.
               </p>
               <p>
@@ -389,9 +397,8 @@ export function PrayerMeetingTab() {
               <p>
                 <span className="font-medium text-sparrow-ink dark:text-sparrow-dark-ink">Nothing here removes anyone automatically.</span>{' '}
                 Every step just hands you a task and a message. Taking someone off the team is always your call: use{' '}
-                <span className="font-medium text-sparrow-ink dark:text-sparrow-dark-ink">"Move off prayer team"</span> on their card
-                (or on their reminder on Partnerships Home). Their prayer history is kept. If prayer was their only role with
-                Sparrow, their Directory record is archived too; otherwise it stays active for their other roles.
+                <span className="font-medium text-sparrow-ink dark:text-sparrow-dark-ink">"Move off prayer team"</span> on their line
+                (or on their reminder on Partnerships Home). Their prayer history is kept, and their Prayer role is closed out in their volunteer record.
               </p>
               <p>
                 <span className="font-medium text-sparrow-ink dark:text-sparrow-dark-ink">These scripts are for silence, not for someone you're already talking to.</span>{' '}
@@ -413,6 +420,7 @@ export function PrayerMeetingTab() {
           {loggingMeeting && (
             <LogMeetingPanel
               volunteers={activeVolunteers}
+              missStreaks={missStreaks}
               onSaved={() => { setLoggingMeeting(false); void load(); }}
               onCancel={() => setLoggingMeeting(false)}
             />
@@ -496,92 +504,88 @@ export function PrayerMeetingTab() {
             </p>
           )}
           <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-            Anyone with the Volunteer → Prayer sub-category in the Directory shows up here automatically.
-            On the Directory, mark a person as a prayer volunteer only AFTER they've signed the Prayer
-            Volunteer Agreement and Confidentiality Form in SignWell.
+            Everyone active in the Prayer role. Add someone from their volunteer record (Overview → their name → add the Prayer role).
           </p>
 
           {activeVolunteers.length === 0 && (
-            <p className="py-6 text-center text-sm text-sparrow-gray dark:text-sparrow-dark-gray">
-              No active prayer volunteers yet. Give someone the Volunteer → Prayer sub-category in the Directory to see them here.
-            </p>
+            <p className="py-6 text-center text-sm text-sparrow-gray dark:text-sparrow-dark-gray">No active prayer volunteers yet.</p>
           )}
 
-          <div className="space-y-2">
-            {activeVolunteers.map((v) => (
-              <div key={v.id} className="rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-medium text-sparrow-ink dark:text-sparrow-dark-ink">{v.full_name}</p>
-                  {v.snoozed_until ? (
-                    <span className="rounded-full bg-amber-50 dark:bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                      Snoozed until {shortDate(v.snoozed_until)}
-                    </span>
-                  ) : (missStreaks[v.id] ?? 0) > 0 ? (
-                    <span className="rounded-full bg-amber-50 dark:bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                      {missStreaks[v.id]} {missStreaks[v.id] === 1 ? 'month' : 'months'} missed
-                    </span>
-                  ) : null}
-                </div>
-                {(() => {
-                  const since = returning[v.id];
-                  if (!since) return null;
-                  const resign = since < addMonthsISO(todayISO(), -RESIGN_AFTER_MONTHS);
-                  return (
-                    <p className="mt-1 text-xs">
-                      <span className="mr-1.5 rounded-full bg-sparrow-green/10 px-2 py-0.5 font-medium text-sparrow-green dark:text-sparrow-dark-green">
-                        Returning
-                      </span>
-                      <span className="text-sparrow-gray dark:text-sparrow-dark-gray">
-                        Last on the team {shortDate(since)}.{' '}
-                        {resign
-                          ? 'That was over a year ago — send the Prayer Volunteer Agreement again.'
-                          : 'Under a year ago — no new agreement needed unless the form has changed since they signed.'}
-                      </span>
-                    </p>
-                  );
-                })()}
-                <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-                  {v.phone && <span>{v.phone}</span>}
-                  {v.email && <span>{v.email}</span>}
-                </div>
-
-                {/* Notes — inline edit */}
-                {editVolunteerId === v.id ? (
-                  <div className="mt-3 space-y-2">
-                    <textarea
-                      rows={2}
-                      className="field-input mt-0"
-                      value={editNotes}
-                      onChange={(e) => setEditNotes(e.target.value)}
-                    />
-                    <div className="flex gap-2">
-                      <button onClick={() => void saveVolunteerNotes(v.id)} className="btn-primary py-1 text-xs">Save</button>
-                      <button onClick={() => setEditVolunteerId(null)} className="btn-secondary py-1 text-xs">Cancel</button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mt-2">
-                    {v.notes ? (
-                      <p className="text-sm text-sparrow-gray dark:text-sparrow-dark-gray">{v.notes}</p>
-                    ) : (
-                      <p className="text-xs italic text-sparrow-gray/60">No notes</p>
-                    )}
-                    <button
-                      onClick={() => { setEditVolunteerId(v.id); setEditNotes(v.notes ?? ''); }}
-                      className="mt-1 text-xs text-sparrow-green dark:text-sparrow-dark-green hover:underline"
-                    >
-                      {v.notes ? 'Edit notes' : 'Add notes'}
-                    </button>
-                  </div>
-                )}
-
-                {/* Snooze / Move off prayer team — same buttons as the prayer reminders on Home */}
-                <div className="mt-3 border-t border-sparrow-rule dark:border-sparrow-dark-border pt-3">
-                  <PrayerVolunteerActions volunteer={v} onChanged={() => void load()} />
-                </div>
+          {activeVolunteers.length > 0 && (
+            <div className="rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface">
+              <div className="flex gap-3 border-b border-sparrow-rule dark:border-sparrow-dark-border px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-sparrow-gray dark:text-sparrow-dark-gray">
+                <span className="flex-1">Name</span>
+                <span className="w-36">Last at a meeting</span>
+                <span className="w-8" />
               </div>
-            ))}
-          </div>
+              {activeVolunteers.map((v) => {
+                const last = meetings.find((m) => m.attendance.some((a) => a.volunteer_id === v.id && a.attended))?.meeting_date;
+                const since = returning[v.id];
+                const isOpen = openRow === v.id;
+                return (
+                  <div key={v.id} className="border-b border-sparrow-rule/70 dark:border-sparrow-dark-border last:border-0">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                        <span className="font-medium text-sparrow-ink dark:text-sparrow-dark-ink">{v.full_name}</span>
+                        {v.snoozed_until ? (
+                          <span className="rounded-full bg-sparrow-mist dark:bg-sparrow-dark-surface2 px-2 py-0.5 text-xs font-medium text-sparrow-gray dark:text-sparrow-dark-gray">
+                            Snoozed to {shortDate(v.snoozed_until)}
+                          </span>
+                        ) : (missStreaks[v.id] ?? 0) >= 2 ? (
+                          <span className="rounded-full bg-amber-50 dark:bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                            missed {missStreaks[v.id]} months
+                          </span>
+                        ) : null}
+                        {since && (
+                          <span className="rounded-full bg-sparrow-green/10 px-2 py-0.5 text-xs font-medium text-sparrow-green dark:text-sparrow-dark-green">Returning</span>
+                        )}
+                      </span>
+                      <span className="w-36 text-sparrow-gray dark:text-sparrow-dark-gray">{last ? shortDate(last) : '—'}</span>
+                      <button type="button" aria-expanded={isOpen} aria-label={`More for ${v.full_name}`} onClick={() => setOpenRow(isOpen ? null : v.id)}
+                        className="w-8 rounded-md text-lg leading-none text-sparrow-gray hover:bg-sparrow-mist dark:text-sparrow-dark-gray dark:hover:bg-sparrow-dark-surface2">⋯</button>
+                    </div>
+                    {isOpen && (
+                      <div className="space-y-3 bg-sparrow-mist/40 dark:bg-sparrow-dark-surface2 px-4 py-3 text-sm">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                          {v.phone && <span>{v.phone}</span>}
+                          {v.email && <span>{v.email}</span>}
+                          {onOpenRecord && v.partner_id && (
+                            <button type="button" className="text-sparrow-green hover:underline dark:text-sparrow-dark-green" onClick={() => onOpenRecord(v.partner_id!)}>Open volunteer record</button>
+                          )}
+                        </div>
+                        {since && (
+                          <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                            Last on the team {shortDate(since)}.{' '}
+                            {since < addMonthsISO(todayISO(), -RESIGN_AFTER_MONTHS)
+                              ? 'That was over a year ago — send the Prayer Volunteer Agreement again.'
+                              : 'Under a year ago — no new agreement needed unless the form has changed since they signed.'}
+                          </p>
+                        )}
+                        {editVolunteerId === v.id ? (
+                          <div className="space-y-2">
+                            <textarea rows={2} className="field-input mt-0" value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
+                            <div className="flex gap-2">
+                              <button onClick={() => void saveVolunteerNotes(v.id)} className="btn-primary py-1 text-xs">Save</button>
+                              <button onClick={() => setEditVolunteerId(null)} className="btn-secondary py-1 text-xs">Cancel</button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div>
+                            {v.notes ? <p className="text-sparrow-ink dark:text-sparrow-dark-ink">{v.notes}</p> : null}
+                            <button onClick={() => { setEditVolunteerId(v.id); setEditNotes(v.notes ?? ''); }}
+                              className="text-xs text-sparrow-green dark:text-sparrow-dark-green hover:underline">
+                              {v.notes ? 'Edit notes' : 'Add notes'}
+                            </button>
+                          </div>
+                        )}
+                        <PrayerVolunteerActions volunteer={v} onChanged={() => void load()} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {inactiveVolunteers.length > 0 && (
             <details className="mt-4">

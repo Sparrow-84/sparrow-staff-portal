@@ -12,6 +12,7 @@ import {
   fetchProgramVolunteers,
   markVolunteerDone,
   setProgramStep,
+  setRoleLooking,
   type ProgramVolunteer,
   type VolunteerProgram,
   type VolunteerRole,
@@ -31,7 +32,17 @@ const CHIP = {
   gray: 'bg-sparrow-mist text-sparrow-gray dark:bg-sparrow-dark-surface2 dark:text-sparrow-dark-gray',
 };
 
-export function ProgramVolunteers({ program, onChanged, initialSection = 'people' }: { program: string; onChanged?: () => void; initialSection?: 'people' | 'needs' }) {
+type Section = 'people' | 'needs' | 'roles';
+
+export function ProgramVolunteers({
+  program, onChanged, initialSection = 'people', toMeetOnly = false,
+}: {
+  program: string;
+  onChanged?: () => void;
+  initialSection?: Section;
+  /** Only the "To meet" box, and only when someone is waiting (Prayer team in Partnerships). */
+  toMeetOnly?: boolean;
+}) {
   const [rows, setRows] = useState<ProgramVolunteer[] | null>(null);
   const [roles, setRoles] = useState<VolunteerRole[]>([]);
   const [prog, setProg] = useState<VolunteerProgram | null>(null);
@@ -64,8 +75,24 @@ export function ProgramVolunteers({ program, onChanged, initialSection = 'people
   const toMeet = useMemo(() => (rows ?? []).filter((r) => r.status === 'meeting'), [rows]);
   const roster = useMemo(() => (rows ?? []).filter((r) => r.status !== 'meeting'), [rows]);
   const label = prog?.label ?? 'This program';
-  const [section, setSection] = useState<'people' | 'needs'>(initialSection);
+  const [section, setSection] = useState<Section>(initialSection);
+  // The prayer team has no sign-up needs (everyone comes to the monthly meeting) and its
+  // one role is set up by Partnerships, so it only has People.
+  const sections: [Section, string][] = program === 'partnerships'
+    ? [['people', 'People']]
+    : [['people', 'People'], ['needs', 'Needs & schedule'], ['roles', 'Roles']];
 
+  if (toMeetOnly) {
+    if (loading || !rows || toMeet.length === 0) return null;
+    return (
+      <section className="rounded-2xl border border-sparrow-gold/60 bg-white dark:bg-sparrow-dark-surface p-4 shadow-card sm:p-5">
+        <h2 className="font-serif text-lg font-semibold">To meet <span className={`ml-1 rounded-full px-2.5 py-0.5 align-middle text-xs font-medium ${CHIP.gold}`}>{toMeet.length} waiting</span></h2>
+        <div className="mt-3 space-y-4">
+          {toMeet.map((v) => <MeetCard key={v.assignment_id} v={v} roles={roles} programLabel={label} onDone={changed} />)}
+        </div>
+      </section>
+    );
+  }
   if (loading) return <p className="py-6 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">Loading volunteers…</p>;
   if (rows === null) {
     return (
@@ -77,7 +104,7 @@ export function ProgramVolunteers({ program, onChanged, initialSection = 'people
 
   const tabs = (
     <div className="inline-flex rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-1 text-sm">
-      {([['people', 'People'], ['needs', 'Needs & schedule']] as const).map(([k, l]) => (
+      {sections.map(([k, l]) => (
         <button key={k} type="button" onClick={() => setSection(k)}
           className={`rounded-md px-3 py-1 font-medium ${section === k ? 'bg-white dark:bg-sparrow-dark-surface shadow-sm' : 'text-sparrow-gray dark:text-sparrow-dark-gray'}`}>
           {l}{k === 'people' && toMeet.length > 0 ? ` (${toMeet.length} to meet)` : ''}
@@ -85,6 +112,15 @@ export function ProgramVolunteers({ program, onChanged, initialSection = 'people
       ))}
     </div>
   );
+
+  if (section === 'roles') {
+    return (
+      <div className="space-y-5">
+        {tabs}
+        <RolesList roles={roles} rows={rows} programLabel={label} onChanged={load} />
+      </div>
+    );
+  }
 
   if (section === 'needs') {
     return (
@@ -121,7 +157,7 @@ export function ProgramVolunteers({ program, onChanged, initialSection = 'people
       </section>
 
       <section className="rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card sm:p-5">
-        <h2 className="font-serif text-lg font-semibold">{label}'s volunteers</h2>
+        <h2 className="font-serif text-lg font-semibold">{label} volunteers</h2>
         {roster.length === 0 ? (
           <p className="mt-3 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">No volunteers yet.</p>
         ) : (
@@ -142,7 +178,6 @@ export function ProgramVolunteers({ program, onChanged, initialSection = 'people
 function MeetCard({ v, roles, programLabel, onDone }: { v: ProgramVolunteer; roles: VolunteerRole[]; programLabel: string; onDone: () => Promise<void> }) {
   const [decision, setDecision] = useState<'yes' | 'no' | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
-  const [drives, setDrives] = useState(false);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -154,7 +189,7 @@ function MeetCard({ v, roles, programLabel, onDone }: { v: ProgramVolunteer; rol
     setBusy(true);
     setErr(null);
     try {
-      await decideVolunteer(v.assignment_id, decision === 'yes', picked, drives, note);
+      await decideVolunteer(v.assignment_id, decision === 'yes', picked, false, note);
       await onDone();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'That didn\'t save. Try again.');
@@ -199,7 +234,7 @@ function MeetCard({ v, roles, programLabel, onDone }: { v: ProgramVolunteer; rol
           <fieldset>
             <legend className="field-label field-label-required">Role(s)</legend>
             {roles.length === 0 ? (
-              <p className="mt-1 text-sm text-priority-p1">{programLabel} has no roles yet. Add one under Partnerships › Volunteers › Roles & paperwork.</p>
+              <p className="mt-1 text-sm text-priority-p1">{programLabel} has no roles yet. Email the Partnerships Manager to set one up.</p>
             ) : (
               <div className="mt-1 grid gap-x-3 sm:grid-cols-2">
                 {roles.map((r) => (
@@ -214,10 +249,6 @@ function MeetCard({ v, roles, programLabel, onDone }: { v: ProgramVolunteer; rol
                 ))}
               </div>
             )}
-            <label className="mt-1 flex min-h-[36px] items-center gap-2 text-sm">
-              <input type="checkbox" checked={drives} onChange={(e) => setDrives(e.target.checked)} />
-              Will drive participants
-            </label>
           </fieldset>
         )}
         <div>
@@ -290,7 +321,7 @@ function RosterRow({ v, program, onChanged }: { v: ProgramVolunteer; program: st
           {v.name}
         </button>
         <span className="flex-[1_1_160px] text-sparrow-ink dark:text-sparrow-dark-ink">
-          {v.role_name ?? 'Role not set'}{v.drives ? ' · drives' : ''}
+          {v.role_name ?? 'Role not set'}
         </span>
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${CHIP[chip.tone]}`}>{chip.text}</span>
         <span className="flex-[0_1_150px] text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
@@ -350,6 +381,61 @@ function RosterRow({ v, program, onChanged }: { v: ProgramVolunteer; program: st
       )}
       {err && <p className="mt-1 text-sm text-priority-p1">{err}</p>}
     </li>
+  );
+}
+
+/** A room's roles: read-only (Partnerships sets them up), plus the "Looking for more people" switch. */
+function RolesList({ roles, rows, programLabel, onChanged }: { roles: VolunteerRole[]; rows: ProgramVolunteer[]; programLabel: string; onChanged: () => Promise<void> }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  async function flip(r: VolunteerRole) {
+    setBusy(r.id);
+    setErr(null);
+    try {
+      await setRoleLooking(r.id, !r.looking_for_more);
+      await onChanged();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'That didn\'t save.');
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <section className="rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card sm:p-5">
+      <h2 className="font-serif text-lg font-semibold">{programLabel} volunteer roles</h2>
+      <p className="mt-1 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">
+        Turning on "Looking for more people" adds the role to Open volunteer positions in Partnerships and to "Roles we're looking for" in the volunteer app.
+      </p>
+      {err && <p className="mt-2 text-sm text-priority-p1">{err}</p>}
+      <ul className="mt-3 divide-y divide-sparrow-rule dark:divide-sparrow-dark-border">
+        {roles.length === 0 && <li className="py-2 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">No roles yet.</li>}
+        {roles.map((r) => {
+          const active = rows.filter((v) => v.role_id === r.id && v.status === 'active').length;
+          return (
+            <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 text-sm">
+              <div className="min-w-0 flex-[1_1_260px]">
+                <div className="font-semibold">{r.name}</div>
+                <div className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                  {r.description}{r.description && r.full_description_url ? ' ' : ''}
+                  {r.full_description_url && <a href={r.full_description_url} target="_blank" rel="noreferrer" className="text-sparrow-green hover:underline dark:text-sparrow-dark-green">Full description</a>}
+                </div>
+              </div>
+              <span className="w-24 text-sparrow-gray dark:text-sparrow-dark-gray">{active} active</span>
+              <button type="button" role="switch" aria-checked={!!r.looking_for_more} disabled={busy === r.id} onClick={() => void flip(r)}
+                className="flex w-60 items-center gap-2 text-left">
+                <span className={`relative inline-block h-5 w-9 shrink-0 rounded-full transition ${r.looking_for_more ? 'bg-sparrow-green dark:bg-sparrow-dark-green' : 'bg-[#CFCFCF] dark:bg-sparrow-dark-border'}`}>
+                  <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${r.looking_for_more ? 'left-[18px]' : 'left-0.5'}`} />
+                </span>
+                {r.looking_for_more ? <b>Looking for more people</b> : <span className="text-sparrow-gray dark:text-sparrow-dark-gray">Not looking right now</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-3 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+        Need a new role? Email the Partnerships Manager. A new role needs its description and agreement written first.
+      </p>
+    </section>
   );
 }
 

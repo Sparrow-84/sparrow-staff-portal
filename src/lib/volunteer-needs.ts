@@ -24,6 +24,12 @@ export interface VolunteerNeed {
   approval: NeedApproval;
   active: boolean;
   created_at: string;
+  /** Jobs (0265): a big need split into jobs. The group row holds the shared details and is
+   *  never scheduled; each job is its own one-time need underneath it. */
+  parent_id?: string | null;
+  is_group?: boolean;
+  job_name?: string | null;
+  job_sort?: number;
 }
 
 export interface NeedRegular {
@@ -114,6 +120,7 @@ function addMonths(iso: string, n: number): string {
 /** Every date of a need from `from` to `to` (inclusive), minus skipped dates. */
 export function needDates(n: VolunteerNeed, from: string, to: string, skips: NeedSkip[]): string[] {
   const last = n.end_date && n.end_date < to ? n.end_date : to;
+  if (n.is_group) return [];
   const skipped = new Set(skips.filter((s) => s.need_id === n.id).map((s) => s.occurs_on));
   if (n.repeat === 'none') return n.start_date >= from && n.start_date <= last && !skipped.has(n.start_date) ? [n.start_date] : [];
   const out: string[] = [];
@@ -252,6 +259,93 @@ export async function setRegulars(needId: string, partnerIds: string[]): Promise
 export async function endNeed(needId: string): Promise<void> {
   const { error } = await supabase.from('volunteer_needs').update({ active: false }).eq('id', needId);
   if (error) throw new Error(error.message);
+  // A need split into jobs ends its jobs too (no-op for any other need).
+  await supabase.from('volunteer_needs').update({ active: false }).eq('parent_id', needId);
+}
+
+// ─── Jobs (0265) ─────────────────────────────────────────────────────
+
+export interface JobInput {
+  id?: string;
+  name: string;
+  date: string;
+  start_time: string;
+  end_time: string;
+  spots: number;
+}
+
+/** The jobs under a group need, in order. */
+export function jobsOf(data: NeedsData, groupId: string): VolunteerNeed[] {
+  return data.needs
+    .filter((n) => n.parent_id === groupId)
+    .sort((a, b) => (a.job_sort ?? 0) - (b.job_sort ?? 0) || a.start_date.localeCompare(b.start_date));
+}
+
+/** Saves a need split into jobs: the group row, then one one-time need per job. Jobs taken
+ *  off the list end (their history stays). Job titles read "<need> · <job>" so bells and
+ *  calendar entries make sense on their own. */
+export async function saveNeedWithJobs(input: NeedInput, jobs: JobInput[], currentUserId: string): Promise<string> {
+  const title = input.title.trim();
+  const dates = jobs.map((j) => j.date).sort();
+  const group = {
+    program_key: input.program_key,
+    title,
+    role_ids: input.role_ids,
+    location: input.location.trim() || null,
+    notes: input.notes.trim() || null,
+    start_date: dates[0],
+    start_time: null,
+    end_time: null,
+    repeat: 'none' as NeedRepeat,
+    end_date: null,
+    spots: 1,
+    approval: input.approval,
+    is_group: true,
+  };
+  let groupId = input.id;
+  if (groupId) {
+    const { error } = await supabase.from('volunteer_needs').update(group).eq('id', groupId);
+    if (error) throw new Error(error.message);
+  } else {
+    const { data, error } = await supabase.from('volunteer_needs').insert({ ...group, created_by: currentUserId }).select('id').single();
+    if (error) throw new Error(error.message);
+    groupId = data.id as string;
+  }
+  const { data: existing, error: ee } = await supabase.from('volunteer_needs').select('id').eq('parent_id', groupId).eq('active', true);
+  if (ee) throw new Error(ee.message);
+  const keep = new Set(jobs.map((j) => j.id).filter(Boolean));
+  for (const old of (existing ?? []) as { id: string }[]) {
+    if (!keep.has(old.id)) await endNeed(old.id);
+  }
+  for (const [i, j] of jobs.entries()) {
+    const row = {
+      program_key: input.program_key,
+      parent_id: groupId,
+      job_name: j.name.trim(),
+      job_sort: i,
+      title: `${title} · ${j.name.trim()}`,
+      role_ids: input.role_ids,
+      location: group.location,
+      notes: group.notes,
+      start_date: j.date,
+      start_time: j.start_time || null,
+      end_time: j.end_time || null,
+      repeat: 'none' as NeedRepeat,
+      end_date: null,
+      spots: j.spots,
+      approval: input.approval,
+    };
+    const { error } = j.id
+      ? await supabase.from('volunteer_needs').update(row).eq('id', j.id)
+      : await supabase.from('volunteer_needs').insert({ ...row, created_by: currentUserId });
+    if (error) throw new Error(error.message);
+  }
+  return groupId!;
+}
+
+/** One door for the Post a need form: a plain need, or one split into jobs. */
+export async function saveNeedOrJobs(input: NeedInput, regularIds: string[], jobs: JobInput[] | null, currentUserId: string): Promise<string> {
+  return jobs ? saveNeedWithJobs(input, jobs, currentUserId) : saveNeed(input, regularIds, currentUserId);
 }
 
 export async function skipDate(needId: string, date: string, skip: boolean): Promise<void> {

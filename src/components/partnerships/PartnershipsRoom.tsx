@@ -7,6 +7,7 @@ import type { Profile } from '@/lib/types';
 import { fetchArchivedPartners, fetchDonorStats, fetchPartners, syncDueTouchpointTasks, syncLapsedDonorTiers } from '@/lib/partnerships';
 import {
   displayPartnerName,
+  isVolunteerOnly,
   partnerMatchesType,
   stewardshipStatus,
   type DonorStat,
@@ -29,8 +30,7 @@ import { PartnershipCollateralTab } from './PartnershipCollateralTab';
 import { PartnershipSocialTab } from './PartnershipSocialTab';
 import { PartnershipEventsTab } from './PartnershipEventsTab';
 import { markConnectionMoved, type PartnershipConnection } from '@/lib/partnerships-tabs';
-import { PrayerMeetingTab } from './PrayerMeetingTab';
-import { VolunteersTab } from '@/components/volunteers/VolunteersTab';
+import { VolunteersTab, type VolunteersSub } from '@/components/volunteers/VolunteersTab';
 import { PartnershipsVolunteerCard } from '@/components/volunteers/VolunteerHomeCards';
 import { CommsProductionCalendar } from './CommsProductionCalendar';
 
@@ -73,7 +73,7 @@ const PARTNERSHIPS_TOUR_STEPS: TourStep[] = [
   },
 ];
 
-type Tab = 'home' | 'directory' | 'comms' | 'collateral' | 'social' | 'events' | 'prayer' | 'volunteers' | 'calendar';
+type Tab = 'home' | 'directory' | 'comms' | 'collateral' | 'social' | 'events' | 'volunteers' | 'calendar';
 type View = 'table' | 'tile';
 type Filter = 'all' | 'archived' | PartnerType;
 
@@ -85,7 +85,6 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'collateral', label: 'Collateral' },
   { key: 'social', label: 'Social Media' },
   { key: 'events', label: 'Events' },
-  { key: 'prayer', label: 'Prayer Team' },
   { key: 'volunteers', label: 'Volunteers' },
 ];
 
@@ -93,7 +92,6 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'donor', label: 'Donors' },
   { key: 'community', label: 'Community Partners' },
-  { key: 'volunteer', label: 'Volunteers' },
 ];
 
 // Order the directory by how badly each relationship needs attention.
@@ -110,7 +108,12 @@ export function PartnershipsRoom() {
 
   const [activeTab, setActiveTab] = useState<Tab>('home');
   // Set when a volunteer need on the calendar is clicked: opens Volunteers on that program's Needs.
-  const [volunteerJump, setVolunteerJump] = useState<{ sub: 'general' | 'prayer'; n: number } | null>(null);
+  // Opening Volunteers on a particular sub-tab / person (from Home, the calendar or a Directory record).
+  const [volunteerJump, setVolunteerJump] = useState<{ sub: VolunteersSub; n: number; needs?: boolean; openId?: string } | null>(null);
+  function openVolunteers(sub: VolunteersSub, opts: { needs?: boolean; openId?: string } = {}) {
+    setVolunteerJump({ sub, n: Date.now(), ...opts });
+    setActiveTab('volunteers');
+  }
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
   const [view, setView] = useState<View>(
@@ -216,13 +219,17 @@ export function PartnershipsRoom() {
     openPartner(deepId);
   }, [partners, deepId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The Directory list leaves out people who only volunteer (they're in Volunteers).
+  const listed = useMemo(() => partners.filter((p) => !isVolunteerOnly(p)), [partners]);
+  const listedArchived = useMemo(() => archivedPartners.filter((p) => !isVolunteerOnly(p)), [archivedPartners]);
+
   const stats = useMemo(() => {
     let needsAttention = 0;
-    for (const p of partners) {
+    for (const p of listed) {
       if (stewardshipStatus(p) === 'needs_attention') needsAttention++;
     }
-    return { total: partners.length, overdue: needsAttention };
-  }, [partners]);
+    return { total: listed.length, overdue: needsAttention };
+  }, [listed]);
 
   // Search matches a partner's name OR any of their assigned Interest labels — so typing
   // "kids" surfaces everyone tagged with a "Kids" interest even if their name doesn't
@@ -235,11 +242,11 @@ export function PartnershipsRoom() {
   const visible = useMemo(() => {
     if (filter === 'archived') {
       const list = search.trim()
-        ? archivedPartners.filter((p) => matchesSearch(p, search.trim().toLowerCase()))
-        : archivedPartners;
+        ? listedArchived.filter((p) => matchesSearch(p, search.trim().toLowerCase()))
+        : listedArchived;
       return [...list].sort((a, b) => displayPartnerName(a).localeCompare(displayPartnerName(b)));
     }
-    let list = filter === 'all' ? partners : partners.filter((p) => partnerMatchesType(p, filter));
+    let list = filter === 'all' ? listed : listed.filter((p) => partnerMatchesType(p, filter));
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       list = list.filter((p) => matchesSearch(p, q));
@@ -250,7 +257,7 @@ export function PartnershipsRoom() {
       if (ra !== rb) return ra - rb;
       return displayPartnerName(a).localeCompare(displayPartnerName(b));
     });
-  }, [partners, archivedPartners, filter, search, interestMap]);
+  }, [listed, listedArchived, filter, search, interestMap]);
 
   // "Copy emails" — copies every email in whatever the Directory is showing right now
   // (filter tab + search), comma-separated so it pastes straight into BCC. Names anyone
@@ -362,7 +369,7 @@ export function PartnershipsRoom() {
             <PartnershipsHomeTab
               profiles={profiles}
               onOpenPartner={openPartner}
-              onNavigateTab={(t: HomeNavTarget) => setActiveTab(t)}
+              onNavigateTab={(t: HomeNavTarget) => (t === 'prayer' ? openVolunteers('prayer') : setActiveTab(t))}
               onAddConnectionToDirectory={addConnectionToDirectory}
             />
           )}
@@ -372,16 +379,12 @@ export function PartnershipsRoom() {
           {activeTab === 'events' && (
             <PartnershipEventsTab key={eventsTabKey} onBecomePartner={addConnectionToDirectory} />
           )}
-          {activeTab === 'prayer' && <PrayerMeetingTab />}
-          {activeTab === 'volunteers' && <VolunteersTab key={volunteerJump?.n ?? 0} onOpenPartner={openPartner} directoryVersion={directoryVersion} initialSub={volunteerJump?.sub ?? 'overview'} openNeeds={!!volunteerJump} />}
+          {activeTab === 'volunteers' && <VolunteersTab key={volunteerJump?.n ?? 0} onOpenPartner={openPartner} directoryVersion={directoryVersion} initialSub={volunteerJump?.sub ?? 'overview'} openNeeds={!!volunteerJump?.needs} initialOpenId={volunteerJump?.openId ?? null} />}
           {activeTab === 'calendar' && (
             <div>
               <CommsProductionCalendar
                 profiles={profiles}
-                onOpenVolunteerNeed={(program) => {
-                  setVolunteerJump({ sub: program === 'partnerships' ? 'prayer' : 'general', n: Date.now() });
-                  setActiveTab('volunteers');
-                }}
+                onOpenVolunteerNeed={() => openVolunteers('general', { needs: true })}
               />
             </div>
           )}
@@ -427,7 +430,7 @@ export function PartnershipsRoom() {
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5 text-sm">
               {FILTERS.map((f) => {
-                const count = f.key === 'all' ? partners.length : partners.filter((p) => partnerMatchesType(p, f.key as PartnerType)).length;
+                const count = f.key === 'all' ? listed.length : listed.filter((p) => partnerMatchesType(p, f.key as PartnerType)).length;
                 if (count === 0 && f.key !== 'all') return null;
                 return (
                   <button
@@ -443,7 +446,7 @@ export function PartnershipsRoom() {
                   </button>
                 );
               })}
-              {archivedPartners.length > 0 && (
+              {listedArchived.length > 0 && (
                 <button
                   onClick={() => setFilter(filter === 'archived' ? 'all' : 'archived')}
                   className={`rounded-lg border px-3 py-1.5 font-medium transition ${
@@ -452,7 +455,7 @@ export function PartnershipsRoom() {
                       : 'border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface text-sparrow-gray dark:text-sparrow-dark-gray hover:text-sparrow-ink dark:hover:text-sparrow-dark-ink'
                   }`}
                 >
-                  Archived <span className="opacity-70">{archivedPartners.length}</span>
+                  Archived <span className="opacity-70">{listedArchived.length}</span>
                 </button>
               )}
             </div>
@@ -560,6 +563,7 @@ export function PartnershipsRoom() {
         currentUserId={profile?.id ?? ''}
         onClose={() => setDetailOpen(false)}
         onChanged={() => { void load(); setDirectoryVersion((v) => v + 1); }}
+        onOpenVolunteer={(id) => { setDetailOpen(false); openVolunteers('overview', { openId: id }); }}
         donorStat={selected ? (donorStatMap.get(selected.id) ?? null) : null}
         interests={interests}
         selectedInterestIds={selected ? (interestMap.get(selected.id) ?? []).map((i) => i.id) : []}

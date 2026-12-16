@@ -1,5 +1,5 @@
 // "Snooze until…" and "Move off prayer team" for one prayer volunteer. The one place these
-// buttons are built, so the Prayer Team tab and the prayer reminders on Partnerships Home
+// buttons are built, so the Prayer team roster (Volunteers) and the prayer reminders on Partnerships Home
 // always offer the same options with the same words.
 import { useState } from 'react';
 import {

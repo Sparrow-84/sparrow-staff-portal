@@ -13,13 +13,15 @@ import {
   decideRequest,
   endNeed,
   fetchNeeds,
+  jobsOf,
   markCantMakeIt,
   occurrencesBetween,
   removeFromDate,
   runNeedReminders,
-  saveNeed,
+  saveNeedOrJobs,
   skipDate,
   timeRange,
+  type JobInput,
   type NeedApproval,
   type NeedInput,
   type NeedRepeat,
@@ -97,7 +99,8 @@ export function NeedsSchedule({ program, people, roles }: { program: string; peo
   }
   for (const o of soon) if (o.open > 0) needsYou.push({ key: `o:${o.need.id}:${o.date}`, occ: o, kind: 'open' });
 
-  const series = data.needs.filter((n) => n.repeat !== 'none');
+  const series = data.needs.filter((n) => n.repeat !== 'none' && !n.is_group);
+  const groups = data.needs.filter((n) => n.is_group);
   const shownDay = pickedDay ? occurrencesBetween(data, pickedDay, pickedDay) : [];
 
   return (
@@ -118,11 +121,12 @@ export function NeedsSchedule({ program, people, roles }: { program: string; peo
           program={program}
           need={editing === 'new' ? null : editing}
           regularIds={editing === 'new' ? [] : data.regulars.filter((r) => r.need_id === editing.id && (!r.until || r.until >= today)).map((r) => r.partner_id)}
+          jobs={editing !== 'new' && editing.is_group ? jobsOf(data, editing.id) : []}
           people={people}
           roles={roles}
           busy={busy}
           onCancel={() => setEditing(null)}
-          onSave={(input, regs) => run(async () => { await saveNeed(input, regs, profile?.id ?? ''); setEditing(null); })}
+          onSave={(input, regs, jobs) => run(async () => { await saveNeedOrJobs(input, regs, jobs, profile?.id ?? ''); setEditing(null); })}
         />
       )}
 
@@ -170,6 +174,32 @@ export function NeedsSchedule({ program, people, roles }: { program: string; peo
               <DayGroups occ={shownDay} people={people} nameOf={nameOf} busy={busy} run={run} userId={profile?.id ?? ''} hideDate />
             </div>
           )}
+        </section>
+      )}
+
+      {groups.length > 0 && (
+        <section className="rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card sm:p-5">
+          <h2 className="font-serif text-lg font-semibold">Needs split into jobs</h2>
+          <ul className="mt-2 divide-y divide-sparrow-rule dark:divide-sparrow-dark-border">
+            {groups.map((g) => {
+              const jobs = jobsOf(data, g.id);
+              return (
+                <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm">
+                  <div className="min-w-0 flex-[1_1_260px]">
+                    <div className="font-semibold">{g.title}</div>
+                    <div className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                      {jobs.map((j) => `${j.job_name ?? j.title} (${dayLabel(j.start_date)})`).join(' · ') || 'No jobs'}
+                    </div>
+                  </div>
+                  <button type="button" className="btn-ghost !py-1 text-xs" onClick={() => setEditing(g)}>Edit</button>
+                  <button type="button" className="btn-ghost !py-1 text-xs" disabled={busy}
+                    onClick={() => { if (window.confirm(`Stop "${g.title}" and all its jobs? Past dates stay in history.`)) void run(() => endNeed(g.id)); }}>
+                    Stop
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
 
@@ -392,15 +422,18 @@ function MonthGrid({
 }
 
 export function NeedForm({
-  program, need, regularIds, people, roles, busy, onSave, onCancel,
+  program, need, regularIds, jobs: initialJobs = [], people, roles, busy, onSave, onCancel,
 }: {
   program: string;
   need: VolunteerNeed | null;
   regularIds: string[];
+  /** The jobs already under this need, when it's split into jobs. */
+  jobs?: VolunteerNeed[];
   people: ProgramVolunteer[];
   roles: VolunteerRole[];
   busy: boolean;
-  onSave: (input: NeedInput, regulars: string[]) => void;
+  /** jobs = null for a plain need. */
+  onSave: (input: NeedInput, regulars: string[], jobs: JobInput[] | null) => void;
   onCancel: () => void;
 }) {
   const [f, setF] = useState<NeedInput>(() => ({
@@ -419,6 +452,14 @@ export function NeedForm({
     approval: need?.approval ?? 'approve',
   }));
   const [regs, setRegs] = useState<string[]>(regularIds);
+  // A big need (like a house flip) split into jobs; each has its own date and spots.
+  const [split, setSplit] = useState(!!need?.is_group);
+  const [jobs, setJobs] = useState<JobInput[]>(() =>
+    initialJobs.length
+      ? initialJobs.map((j) => ({ id: j.id, name: j.job_name ?? j.title, date: j.start_date, start_time: j.start_time?.slice(0, 5) ?? '', end_time: j.end_time?.slice(0, 5) ?? '', spots: j.spots }))
+      : [{ name: '', date: '', start_time: '', end_time: '', spots: 1 }],
+  );
+  const setJob = (i: number, patch: Partial<JobInput>) => setJobs((js) => js.map((j, k) => (k === i ? { ...j, ...patch } : j)));
   const [err, setErr] = useState<string | null>(null);
   const set = <K extends keyof NeedInput>(k: K, v: NeedInput[K]) => setF((x) => ({ ...x, [k]: v }));
   const roleSet = new Set(f.role_ids);
@@ -427,11 +468,23 @@ export function NeedForm({
   ).values()];
 
   function submit() {
-    if (!f.title.trim()) return setErr('What is the need? Give it a name.');
+    const role = roles.find((r) => r.id === f.role_ids[0]);
+    if (!role) return setErr('Pick the role this need is for.');
+    const input = { ...f, title: f.title.trim() || role.name };
+    if (split) {
+      const list = jobs.filter((j) => j.name.trim() || j.date);
+      if (list.length === 0) return setErr('Add at least one job.');
+      for (const j of list) {
+        if (!j.name.trim()) return setErr('Every job needs a name.');
+        if (!j.date) return setErr(`Pick a date for "${j.name.trim()}".`);
+        if (j.end_time && j.start_time && j.end_time <= j.start_time) return setErr(`"${j.name.trim()}" ends before it starts.`);
+      }
+      return onSave(input, [], list);
+    }
     if (!f.start_date) return setErr(f.repeat === 'none' ? 'Pick the date.' : 'Pick the first date.');
     if (f.end_time && f.start_time && f.end_time <= f.start_time) return setErr('The end time is before the start time.');
     if (regs.length > f.spots) return setErr('There are more regulars than spots.');
-    onSave(f, regs);
+    onSave(input, regs, null);
   }
 
   return (
@@ -439,14 +492,40 @@ export function NeedForm({
       <h2 className="font-serif text-lg font-semibold">{need ? 'Edit need' : 'Post a need'}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label className="field-label field-label-required" htmlFor="nf-title">What</label>
-          <input id="nf-title" className="field-input" value={f.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Grocery run" />
+          <label className="field-label field-label-required" htmlFor="nf-role">Role</label>
+          <select id="nf-role" className="field-input" value={f.role_ids[0] ?? ''} onChange={(e) => set('role_ids', e.target.value ? [e.target.value] : [])}>
+            <option value="">Pick a role…</option>
+            {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+          <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Only people cleared for this role see it.</p>
         </div>
         <div>
-          <span className="field-label">Who can take it (roles)</span>
-          <MultiSelectDropdown options={roles.map((r) => ({ value: r.id, label: r.name }))} selected={f.role_ids}
-            onChange={(next) => set('role_ids', next)} placeholder="Anyone active in this program" />
+          <label className="field-label" htmlFor="nf-title">What is it?</label>
+          <input id="nf-title" className="field-input" value={f.title} onChange={(e) => set('title', e.target.value)}
+            placeholder={roles.find((r) => r.id === f.role_ids[0])?.name ?? 'e.g. Shiloh house flip'} />
         </div>
+        {!need && (
+          <label className="flex min-h-[36px] items-center gap-2 sm:col-span-2">
+            <input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
+            <span><b>Split into jobs</b> <span className="text-sparrow-gray dark:text-sparrow-dark-gray">(for a big need like a house flip: sorting, cleaning, shopping, setting up; volunteers sign up for a job)</span></span>
+          </label>
+        )}
+        {split && (
+          <div className="space-y-2 rounded-xl bg-sparrow-mist/70 p-3 dark:bg-sparrow-dark-surface2 sm:col-span-2">
+            {jobs.map((j, i) => (
+              <div key={i} className="grid items-end gap-2 sm:grid-cols-[1.6fr_1fr_.8fr_.8fr_.6fr_auto]">
+                <div><label className="field-label" htmlFor={`jb-n-${i}`}>Job {i + 1}</label><input id={`jb-n-${i}`} className="field-input" value={j.name} onChange={(e) => setJob(i, { name: e.target.value })} placeholder="e.g. Clean" /></div>
+                <div><label className="field-label" htmlFor={`jb-d-${i}`}>Date</label><input id={`jb-d-${i}`} type="date" className="field-input" value={j.date} onChange={(e) => setJob(i, { date: e.target.value })} /></div>
+                <div><label className="field-label" htmlFor={`jb-s-${i}`}>Start</label><input id={`jb-s-${i}`} type="time" className="field-input" value={j.start_time} onChange={(e) => setJob(i, { start_time: e.target.value })} /></div>
+                <div><label className="field-label" htmlFor={`jb-e-${i}`}>End</label><input id={`jb-e-${i}`} type="time" className="field-input" value={j.end_time} onChange={(e) => setJob(i, { end_time: e.target.value })} /></div>
+                <div><label className="field-label" htmlFor={`jb-p-${i}`}>Spots</label><input id={`jb-p-${i}`} type="number" min={1} max={50} className="field-input" value={j.spots} onChange={(e) => setJob(i, { spots: Math.max(1, Math.min(50, Number(e.target.value) || 1)) })} /></div>
+                <button type="button" className="btn-ghost mb-1" aria-label={`Remove job ${i + 1}`} disabled={jobs.length === 1} onClick={() => setJobs((js) => js.filter((_, k) => k !== i))}>×</button>
+              </div>
+            ))}
+            <button type="button" className="btn-ghost !px-0 text-sm" onClick={() => setJobs((js) => [...js, { name: '', date: '', start_time: '', end_time: '', spots: 1 }])}>+ Add a job</button>
+          </div>
+        )}
+        {!split && <>
         <div>
           <label className="field-label field-label-required" htmlFor="nf-date">{f.repeat === 'none' ? 'Date' : 'First date'}</label>
           <input id="nf-date" type="date" className="field-input" value={f.start_date} onChange={(e) => set('start_date', e.target.value)} />
@@ -490,6 +569,13 @@ export function NeedForm({
             <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
               They're on every date and can say they can't make one. That spot then opens for someone else.
             </p>
+          </div>
+        )}
+        </>}
+        {split && (
+          <div>
+            <label className="field-label" htmlFor="nf-loc2">Where</label>
+            <input id="nf-loc2" className="field-input" value={f.location} onChange={(e) => set('location', e.target.value)} />
           </div>
         )}
         <fieldset className="sm:col-span-2">

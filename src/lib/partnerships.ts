@@ -164,11 +164,11 @@ export async function createPartner(input: PartnerInput): Promise<string> {
 export async function findPossibleDuplicatePartner(
   name: string,
   email: string | null,
-): Promise<{ id: string; name: string } | null> {
+): Promise<{ id: string; name: string; type?: string; secondary_types?: string[] | null } | null> {
   const trimmedName = name.trim();
   const { data: byName, error: nameErr } = await supabase
     .from('partners')
-    .select('id, name')
+    .select('id, name, type, secondary_types')
     .eq('active', true)
     .ilike('name', trimmedName)
     .limit(1);
@@ -179,7 +179,7 @@ export async function findPossibleDuplicatePartner(
   if (trimmedEmail) {
     const { data: byEmail, error: emailErr } = await supabase
       .from('partners')
-      .select('id, name')
+      .select('id, name, type, secondary_types')
       .eq('active', true)
       .ilike('email', trimmedEmail)
       .limit(1);

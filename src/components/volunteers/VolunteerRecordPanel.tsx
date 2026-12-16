@@ -13,6 +13,7 @@ import { localDate } from '@/lib/date';
 import type { Profile } from '@/lib/types';
 import {
   addRoleDirect,
+  addVolunteerToDirectoryAs,
   clearItem,
   closeOut,
   daysUntil,
@@ -24,8 +25,8 @@ import {
   requirementsForAssignment,
   saveItem,
   sendToProgram,
-  setAssignmentDrives,
   setVolunteerStatus,
+  updateVolunteerContact,
   updateVolunteerInfo,
   volunteerDocUrl,
   VOLUNTEER_APP_URL,
@@ -76,8 +77,8 @@ export function VolunteerRecordPanel({
   const [busy, setBusy] = useState(false);
   const [sendProgram, setSendProgram] = useState('');
   const [addRole, setAddRole] = useState('');
-  const [addDrives, setAddDrives] = useState(false);
   const [editInfo, setEditInfo] = useState(false);
+  const [editContact, setEditContact] = useState<{ name: string; email: string; phone: string } | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [composer, setComposer] = useState<{ kind: VolunteerEmailKind; assignment?: VolunteerAssignment } | null>(null);
   const [chatOptions, setChatOptions] = useState<{ program_key: string; label: string }[]>([]);
@@ -100,7 +101,7 @@ export function VolunteerRecordPanel({
     void loadEvents();
     setSendProgram('');
     setAddRole('');
-    setAddDrives(false);
+    setEditContact(null);
     setEditInfo(false);
     setErr(null);
   }, [loadEvents]);
@@ -136,7 +137,12 @@ export function VolunteerRecordPanel({
   const nameOfProfile = (id: string | null) => profiles.find((p) => p.id === id)?.full_name.split(' ')[0] ?? '';
 
   // Which roles can still be added directly (no meeting step needed).
-  const directRoles = data.roles.filter((r) => r.active && (r.path !== 'full' || r.program_key === 'partnerships'));
+  const directRoles = data.roles.filter((r) => r.active);
+  // Only a volunteer (not a donor or community partner): they're not in the Directory list.
+  const volunteerOnly = (person.partner?.type ?? 'volunteer') === 'volunteer' && !(person.partner?.secondary_types ?? []).some((t) => t !== 'volunteer');
+  const otherCategories = [person.partner?.type, ...(person.partner?.secondary_types ?? [])]
+    .filter((t): t is string => !!t && t !== 'volunteer')
+    .map((t) => (t === 'donor' ? 'Donor' : t === 'community' ? 'Community partner' : t));
   const stageText =
     person.status === 'inquiry' ? 'New inquiry'
     : person.status === 'paperwork' ? 'General paperwork'
@@ -161,12 +167,43 @@ export function VolunteerRecordPanel({
                 Message{chatOptions.length > 1 ? ` (${o.label})` : ''}
               </button>
             ))}
-            {onOpenDirectory && (
-              <button type="button" className="text-sparrow-green dark:text-sparrow-dark-green hover:underline" onClick={() => onOpenDirectory(person.partner_id)}>
-                Open Directory record
+            {!editContact && (
+              <button type="button" className="text-sparrow-green dark:text-sparrow-dark-green hover:underline"
+                onClick={() => setEditContact({ name: person.partner?.name ?? '', email: person.partner?.email ?? '', phone: person.partner?.phone ?? '' })}>
+                Edit contact info
               </button>
             )}
           </div>
+          {editContact && (
+            <div className="space-y-2 rounded-xl bg-sparrow-mist/70 dark:bg-sparrow-dark-surface2 p-3">
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div><label className="field-label field-label-required" htmlFor="vc-name">Name</label><input id="vc-name" className="field-input" value={editContact.name} onChange={(e) => setEditContact({ ...editContact, name: e.target.value })} /></div>
+                <div><label className="field-label" htmlFor="vc-email">Email</label><input id="vc-email" type="email" className="field-input" value={editContact.email} onChange={(e) => setEditContact({ ...editContact, email: e.target.value })} /></div>
+                <div><label className="field-label" htmlFor="vc-phone">Phone</label><input id="vc-phone" type="tel" className="field-input" value={editContact.phone} onChange={(e) => setEditContact({ ...editContact, phone: e.target.value })} /></div>
+              </div>
+              <div className="flex gap-2">
+                <button type="button" className="btn-primary" disabled={busy}
+                  onClick={() => void run(async () => { await updateVolunteerContact(person.partner_id, editContact); setEditContact(null); })}>Save</button>
+                <button type="button" className="btn-ghost" onClick={() => setEditContact(null)}>Cancel</button>
+              </div>
+            </div>
+          )}
+          <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+            {volunteerOnly ? (
+              <>Not a donor or partner.{' '}
+                <button type="button" className="text-sparrow-green hover:underline dark:text-sparrow-dark-green" disabled={busy}
+                  onClick={() => void run(() => addVolunteerToDirectoryAs(person.partner_id, 'donor'))}>+ Also add as donor</button>{' · '}
+                <button type="button" className="text-sparrow-green hover:underline dark:text-sparrow-dark-green" disabled={busy}
+                  onClick={() => void run(() => addVolunteerToDirectoryAs(person.partner_id, 'community'))}>+ community partner</button>
+              </>
+            ) : (
+              <>Also in the Directory as {otherCategories.join(' and ')}.{' '}
+                {onOpenDirectory && (
+                  <button type="button" className="text-sparrow-green hover:underline dark:text-sparrow-dark-green" onClick={() => onOpenDirectory(person.partner_id)}>Open Directory record</button>
+                )}
+              </>
+            )}
+          </p>
           {'auth_id' in person && (
             <p className="text-xs">
               {person.auth_id
@@ -251,16 +288,13 @@ export function VolunteerRecordPanel({
                     ))}
                   </select>
                 </div>
-                <label className="flex min-h-[40px] items-center gap-2">
-                  <input type="checkbox" checked={addDrives} onChange={(e) => setAddDrives(e.target.checked)} /> Drives participants
-                </label>
                 <button type="button" className="btn-secondary" disabled={busy || !addRole}
-                  onClick={() => void run(async () => { await addRoleDirect(person.partner_id, addRole, addDrives); setAddRole(''); setAddDrives(false); })}>
+                  onClick={() => void run(async () => { await addRoleDirect(person.partner_id, addRole, false); setAddRole(''); })}>
                   Add role
                 </button>
               </div>
               <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-                Roles on the Full path (like Mentor) come from the program saying yes. Light and one-time roles, and Prayer, can be added here.
+                Most roles come from the program meeting them and saying yes. Add one here directly when there's no meeting step (Prayer, house flips, a one-time crew).
               </p>
             </>
           )}
@@ -433,11 +467,6 @@ function RoleCard({
 
       {a.role_id && (
         <>
-          <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={a.drives} disabled={busy}
-              onChange={(e) => void run(() => setAssignmentDrives(a.id, partnerId, e.target.checked))} />
-            Drives participants (adds driving record, license and insurance)
-          </label>
           {reqs.length > 0 && (
             <>
               <div className="field-label">Partnerships handles</div>

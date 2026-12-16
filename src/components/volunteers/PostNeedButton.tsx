@@ -3,7 +3,7 @@
 // volunteers cleared for the role.
 import { useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
-import { saveNeed } from '@/lib/volunteer-needs';
+import { saveNeedOrJobs } from '@/lib/volunteer-needs';
 import { fetchCatalog, fetchProgramVolunteers, type ProgramVolunteer, type VolunteerRole } from '@/lib/volunteers';
 import { NeedForm } from './NeedsSchedule';
 
@@ -46,9 +46,9 @@ export function PostNeedButton({ program, onPosted }: { program: string; onPoste
               roles={roles}
               busy={busy}
               onCancel={() => setOpen(false)}
-              onSave={(input, regs) => {
+              onSave={(input, regs, jobs) => {
                 setBusy(true);
-                void saveNeed(input, regs, profile?.id ?? '')
+                void saveNeedOrJobs(input, regs, jobs, profile?.id ?? '')
                   .then(() => { setOpen(false); onPosted(); })
                   .catch((e: unknown) => setErr(e instanceof Error ? e.message : 'That didn\'t save.'))
                   .finally(() => setBusy(false));

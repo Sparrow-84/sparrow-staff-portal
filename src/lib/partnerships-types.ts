@@ -310,6 +310,13 @@ export const STEWARDSHIP: Record<StewardshipStatus, { label: string; dot: string
 /** True if a partner is this type either as their primary type or as a secondary tag —
  *  used so a multi-category partner (e.g. donor + community partner) shows up under every
  *  Directory filter tab that applies to them, not just their primary type's tab. */
+/** Someone who only volunteers (no Donor or Community category). They live in Partnerships ›
+ *  Volunteers, not the Directory list; the record behind them is the same one. */
+export function isVolunteerOnly(p: Pick<Partner, 'type' | 'secondary_types'>): boolean {
+  const cats = partnerCategories(p);
+  return cats.length === 1 && cats[0] === 'volunteer';
+}
+
 export function partnerMatchesType(p: Partner, t: PartnerType): boolean {
   return p.type === t || p.secondary_types.includes(t);
 }

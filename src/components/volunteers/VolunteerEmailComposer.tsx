@@ -201,7 +201,7 @@ export function VolunteerEmailComposer({
             )}
             {missingLinks.length > 0 && (
               <p className="rounded-lg bg-sparrow-cream dark:bg-sparrow-dark-surface2 p-2 text-xs">
-                {missingLinks.map((m) => m.label).join(', ')} {missingLinks.length === 1 ? "doesn't" : "don't"} have a SignWell link yet. Add it on Roles & paperwork, or the email will say "Link coming."
+                {missingLinks.map((m) => m.label).join(', ')} {missingLinks.length === 1 ? "doesn't" : "don't"} have a SignWell link yet. Add it on Setup › Volunteer Forms, or the email will say "Link coming."
               </p>
             )}
             <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
