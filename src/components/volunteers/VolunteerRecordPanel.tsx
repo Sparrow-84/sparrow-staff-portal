@@ -569,7 +569,7 @@ function ItemRow({
           {!item?.done_on && !item?.sent_on && (
             <button type="button" className="btn-secondary !px-2.5 !py-1 text-xs" disabled={busy}
               onClick={() => void run(() => saveItem({ partnerId, key: req.key, sentOn: today, note: item?.note ?? null }))}>
-              {req.kind === 'check' ? 'Mark sent to Mike' : req.kind === 'upload' ? 'Mark asked for' : 'Mark sent'}
+              {req.kind === 'check' ? 'Mark sent for check' : req.kind === 'upload' ? 'Mark asked for' : 'Mark sent'}
             </button>
           )}
           {expiringSoon && item?.expires_on && (

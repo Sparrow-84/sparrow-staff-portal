@@ -283,9 +283,14 @@ export function PartnershipsRoom() {
     }
   }
 
+  // Bumped when a Directory record is saved, so the Volunteers tab refreshes (e.g. a fixed email).
+  const [directoryVersion, setDirectoryVersion] = useState(0);
+
   function openPartner(id: string) {
     setPartnerId(id);
     setDetailOpen(true);
+    // Someone added since the list loaded (e.g. a new volunteer): reload so the record can show.
+    if (!partners.some((p) => p.id === id) && !archivedPartners.some((p) => p.id === id)) void load();
   }
 
   function setViewAndPersist(v: View) {
@@ -368,7 +373,7 @@ export function PartnershipsRoom() {
             <PartnershipEventsTab key={eventsTabKey} onBecomePartner={addConnectionToDirectory} />
           )}
           {activeTab === 'prayer' && <PrayerMeetingTab />}
-          {activeTab === 'volunteers' && <VolunteersTab key={volunteerJump?.n ?? 0} onOpenPartner={openPartner} initialSub={volunteerJump?.sub ?? 'overview'} openNeeds={!!volunteerJump} />}
+          {activeTab === 'volunteers' && <VolunteersTab key={volunteerJump?.n ?? 0} onOpenPartner={openPartner} directoryVersion={directoryVersion} initialSub={volunteerJump?.sub ?? 'overview'} openNeeds={!!volunteerJump} />}
           {activeTab === 'calendar' && (
             <div>
               <CommsProductionCalendar
@@ -554,7 +559,7 @@ export function PartnershipsRoom() {
         profiles={profiles}
         currentUserId={profile?.id ?? ''}
         onClose={() => setDetailOpen(false)}
-        onChanged={load}
+        onChanged={() => { void load(); setDirectoryVersion((v) => v + 1); }}
         donorStat={selected ? (donorStatMap.get(selected.id) ?? null) : null}
         interests={interests}
         selectedInterestIds={selected ? (interestMap.get(selected.id) ?? []).map((i) => i.id) : []}

@@ -39,7 +39,7 @@ const TONE: Record<PartnershipsNeed['tone'], string> = {
   gray: 'bg-sparrow-mist text-sparrow-gray dark:bg-sparrow-dark-surface2 dark:text-sparrow-dark-gray',
 };
 
-export function VolunteersTab({ onOpenPartner, initialSub = 'overview', openNeeds = false }: { onOpenPartner?: (id: string) => void; initialSub?: 'overview' | 'general' | 'prayer' | 'roles'; openNeeds?: boolean }) {
+export function VolunteersTab({ onOpenPartner, directoryVersion = 0, initialSub = 'overview', openNeeds = false }: { onOpenPartner?: (id: string) => void; directoryVersion?: number; initialSub?: 'overview' | 'general' | 'prayer' | 'roles'; openNeeds?: boolean }) {
   const { profile } = useAuth();
   const [data, setData] = useState<VolunteerData | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -66,6 +66,11 @@ export function VolunteersTab({ onOpenPartner, initialSub = 'overview', openNeed
       setError(e instanceof Error ? e.message : 'Could not load volunteers.');
     }
   }, []);
+
+  // A Directory record was saved (e.g. their email fixed): refresh what this tab shows.
+  useEffect(() => {
+    if (directoryVersion) void load();
+  }, [directoryVersion, load]);
 
   useEffect(() => {
     // Fire-and-forget: makes sure today's waiting / expiring tasks exist even if the daily job hasn't run.
