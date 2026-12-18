@@ -15,6 +15,7 @@ import {
 } from '@/lib/volunteer-emails';
 import {
   closeOut,
+  markClearedHandled,
   isItemDone,
   programLabel,
   saveItem,
@@ -22,7 +23,6 @@ import {
   type VolunteerAssignment,
   type VolunteerData,
 } from '@/lib/volunteers';
-import { supabase } from '@/lib/supabase';
 
 const TITLE: Record<VolunteerEmailKind, string> = {
   welcome: 'Email welcome + forms',
@@ -116,7 +116,7 @@ export function VolunteerEmailComposer({
             if (!item?.sent_on && f.url) await saveItem({ partnerId, key: f.key, sentOn: localDate(), note: item?.note ?? null });
           }
         } else if (kind === 'cleared' && assignment) {
-          await supabase.from('volunteer_assignments').update({ cleared_emailed_at: new Date().toISOString() }).eq('id', assignment.id);
+          await markClearedHandled(assignment.id);
         } else if ((kind === 'closeout' || kind === 'thanks') && assignment) {
           await closeOut(assignment.id, kind === 'closeout' ? 'Kind close-out emailed' : 'Thank-you emailed');
         }

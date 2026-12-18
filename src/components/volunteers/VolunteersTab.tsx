@@ -17,6 +17,7 @@ import {
   fetchVolunteerData,
   isItemDone,
   isOpenAssignment,
+  markClearedHandled,
   markInterestHandled,
   nudgeProgram,
   partnershipsNeeds,
@@ -33,7 +34,6 @@ import { ProgramVolunteers } from './ProgramVolunteers';
 import { ReminderButton } from './VolunteerEmailButtons';
 import { VolunteerEmailComposer } from './VolunteerEmailComposer';
 import type { VolunteerEmailKind } from '@/lib/volunteer-emails';
-import { supabase } from '@/lib/supabase';
 import { VolunteerRecordPanel } from './VolunteerRecordPanel';
 import { VolunteerSetupTab } from './VolunteerSetupTab';
 
@@ -236,7 +236,8 @@ export function VolunteersTab({
                       <>
                         <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setComposer({ kind: 'cleared', partnerId: n.partnerId, assignmentId: n.assignmentId })}>✉ Email "You're all set"</button>
                         <button type="button" className="btn-ghost !py-1 text-xs" disabled={busyKey === n.key}
-                          onClick={() => void act(n.key, async () => { await supabase.from('volunteer_assignments').update({ cleared_emailed_at: new Date().toISOString() }).eq('id', n.assignmentId!); })}>Skip</button>
+                          title="Clears this for everyone, without sending an email"
+                          onClick={() => void act(n.key, () => markClearedHandled(n.assignmentId!))}>Done</button>
                       </>
                     )}
                     {n.kind === 'declined' && n.assignmentId && (

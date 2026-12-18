@@ -330,6 +330,19 @@ function fmtShort(iso: string): string {
   return new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+/** decision_note mig 0265 put on volunteers moved in from the Directory. */
+const MOVED_IN_NOTE = 'Moved in from the Directory';
+
+/** Already serving before the volunteer system (mig 0265 move-in): never "newly cleared". */
+export function isMovedIn(a: VolunteerAssignment): boolean {
+  return (a.decision_note ?? '').startsWith(MOVED_IN_NOTE);
+}
+
+/** Active, not moved in, and nobody has sent "You're all set" or clicked Done yet. */
+export function clearedNotHandled(a: VolunteerAssignment): boolean {
+  return a.status === 'active' && !isMovedIn(a) && 'cleared_emailed_at' in a && !a.cleared_emailed_at;
+}
+
 export function partnershipsNeeds(data: VolunteerData, today = localDate()): PartnershipsNeed[] {
   const out: PartnershipsNeed[] = [];
   const nameOf = (id: string) => data.people.find((p) => p.partner_id === id)?.partner?.name ?? 'Someone';
@@ -369,9 +382,9 @@ export function partnershipsNeeds(data: VolunteerData, today = localDate()): Par
           chip: `${prog} said yes`, text: `${name} as ${role?.name ?? 'a volunteer'}. Still needed: ${missing.map((m) => m.label).join(', ')}.`, sortKey: 1 });
       }
     }
-    if (a.status === 'active' && 'cleared_emailed_at' in a && !a.cleared_emailed_at && a.active_at && -daysUntil(a.active_at.slice(0, 10), today) <= 30) {
+    if (clearedNotHandled(a) && a.active_at && -daysUntil(a.active_at.slice(0, 10), today) <= 30) {
       out.push({ key: `clr:${a.id}`, kind: 'cleared', partnerId: a.partner_id, name, assignmentId: a.id, tone: 'green',
-        chip: 'Cleared', text: `${name} is all set as ${role?.name ?? 'a volunteer'} (${prog}).`, sortKey: 2 });
+        chip: 'Cleared', text: `${name} is all set as ${role?.name ?? 'a volunteer'} (${prog}). Send the "You're all set" email, or click Done if they already know.`, sortKey: 2 });
     }
     if (a.status === 'declined' && !a.closed_out_at) {
       out.push({ key: `dec:${a.id}`, kind: 'declined', partnerId: a.partner_id, name, assignmentId: a.id, tone: 'gray',
@@ -508,6 +521,19 @@ export async function addRoleDirect(partnerId: string, roleId: string, drives: b
 
 export async function nudgeProgram(assignmentId: string): Promise<void> {
   await rpc('volunteer_nudge_program', { p_assignment: assignmentId });
+}
+
+/** "Cleared" is handled (the "You're all set" email went, or Done was clicked):
+ *  takes it off Needs you + the Partnerships Home card for everyone, and closes the
+ *  matching Partnerships bell task. A program's own "ready to train" task
+ *  (LCP, Twin Oaks) stays open: that's the program's next step, not Partnerships'. */
+export async function markClearedHandled(assignmentId: string): Promise<void> {
+  const { error } = await supabase.from('volunteer_assignments')
+    .update({ cleared_emailed_at: new Date().toISOString() }).eq('id', assignmentId);
+  if (error) throw new Error(error.message);
+  await supabase.from('tasks').update({ status: 'done', updated_at: new Date().toISOString() })
+    .eq('source_system', 'volunteer').eq('department', 'partnerships').neq('status', 'done')
+    .like('source_ref', `vol:cleared:${assignmentId}:%`);
 }
 
 export async function closeOut(assignmentId: string, note: string | null): Promise<void> {

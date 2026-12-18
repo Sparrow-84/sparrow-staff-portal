@@ -13,6 +13,8 @@ import { localDate } from '@/lib/date';
 import type { Profile } from '@/lib/types';
 import {
   addRoleDirect,
+  clearedNotHandled,
+  markClearedHandled,
   addVolunteerToDirectoryAs,
   clearItem,
   closeOut,
@@ -458,8 +460,12 @@ function RoleCard({
         <p className="text-sparrow-gray dark:text-sparrow-dark-gray">Sent to {prog} {fmt(a.sent_at)}. Waiting for them to meet and decide.</p>
       )}
       {a.decision_note && <p className="text-sparrow-gray dark:text-sparrow-dark-gray">{prog}'s note: "{a.decision_note}"</p>}
-      {a.status === 'active' && 'cleared_emailed_at' in a && !a.cleared_emailed_at && (
-        <button type="button" className="btn-secondary self-start text-xs" onClick={() => onEmail('cleared')}>✉ Email "You're all set"</button>
+      {clearedNotHandled(a) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-secondary text-xs" onClick={() => onEmail('cleared')}>✉ Email "You're all set"</button>
+          <button type="button" className="btn-ghost text-xs" disabled={busy} title="Clears this for everyone, without sending an email"
+            onClick={() => void run(() => markClearedHandled(a.id))}>Done</button>
+        </div>
       )}
       {a.end_requested_at && (
         <p className="font-medium">{prog} marked them done {fmt(a.end_requested_at)}{a.end_note ? `: "${a.end_note}"` : ''}.</p>
