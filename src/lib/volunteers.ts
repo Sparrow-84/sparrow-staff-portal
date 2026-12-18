@@ -599,7 +599,7 @@ export async function volunteerDocUrl(path: string): Promise<string> {
 }
 
 /** The volunteer app's web address, once it's published (Cloudflare Pages). */
-export const VOLUNTEER_APP_URL: string = '';
+export const VOLUNTEER_APP_URL: string = 'https://sparrow-volunteer-portal.pages.dev';
 
 export async function setProgramCover(programKey: string, coverIds: string[], until: string | null): Promise<void> {
   const { error } = await supabase
