@@ -8,7 +8,7 @@ const CALENDAR_HELP_SECTIONS = [
       { label: 'All Staff', desc: 'Org-wide events added by admins — team meetings, site visits, program milestones. On by default.' },
       { label: 'My Depts', desc: 'Events from your department rooms. Enable sub-department chips to filter further. LCP sessions appear here when toggled on.' },
       { label: 'Personal', desc: 'Your agenda: personal reminders and appointments you add (only you ever see those, including admins), plus any All Staff or dept event you\'re attending or created — even from a department that isn\'t your own.' },
-      { label: 'Deadlines', desc: 'Your task due dates shown as labeled pills — red for P1, gold for P2, gray for P3/P4.' },
+      { label: 'My tasks', desc: 'Shows your tasks on the calendar. A soft-red pill with a flag is a hard deadline. A dashed green "Plan:" pill is the day you planned to work on it.' },
       { label: 'Office Rooms', desc: 'Shows all events that have an office room booked, with the room name at the start of each one. Use this to check availability before scheduling a meeting in the office.' },
     ],
     note: 'Each layer is independent — toggle any combination. Your settings are remembered.',
@@ -54,12 +54,13 @@ import type { LcpEvent } from '@/lib/lcp-types';
 import { EVENT_LABEL } from '@/lib/lcp-types';
 import { supabase } from '@/lib/supabase';
 import { fetchProfiles } from '@/lib/data';
-import type { Department, Priority, Profile, Task } from '@/lib/types';
+import type { Department, Profile, Task } from '@/lib/types';
 import { DEPARTMENTS } from '@/lib/types';
 import { columnAtPointer, eventDateRange, formatDateRange, getWeekBars, laneDepthByColumn } from '@/lib/calendar-layout';
 import { PhoneDayView, type DayViewItem } from '@/components/calendar/PhoneDayView';
 import { useIsPhone } from '@/components/calendar/useMediaQuery';
 import { useBarHighlight } from '@/components/calendar/useBarHighlight';
+import { CAL_DEADLINE_PILL, CAL_PLAN_PILL, CalTaskLabel, calendarTaskEntries } from '@/components/tasks/TaskBadges';
 
 /** Height of a day cell's number row (4px cell padding + the 24px number + 2px), so
  *  multi-day bars start just below the dates they belong to. Matches DeptCalendar. */
@@ -79,12 +80,6 @@ function shortTime(isoString: string): string {
   return new Date(isoString).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
-const DEADLINE_PILL: Record<Priority, string> = {
-  p1: 'bg-red-100 dark:bg-red-500/15 text-red-700 dark:text-red-300',
-  p2: 'bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  p3: 'bg-slate-100 dark:bg-slate-500/15 text-slate-600 dark:text-slate-300',
-  p4: 'bg-slate-100 dark:bg-slate-500/15 text-slate-400 dark:text-slate-500',
-};
 
 // Filter chip styles — each chip is independent, not a radio group
 const CHIP_ON  = 'rounded-md border border-sparrow-green dark:border-sparrow-dark-green bg-sparrow-green px-3 py-1 text-xs font-medium text-white transition';
@@ -446,16 +441,8 @@ export function CalendarView() {
     lcpEventsByDay.get(d)!.push(ev);
   }
 
-  // Group deadlines by day
-  const deadlinesByDay = new Map<string, DeadlineTask[]>();
-  if (showDeadlines) {
-    for (const t of deadlineTasks) {
-      if (!t.due_date) continue;
-      const d = t.due_date.slice(0, 10);
-      if (!deadlinesByDay.has(d)) deadlinesByDay.set(d, []);
-      deadlinesByDay.get(d)!.push(t);
-    }
-  }
+  // Tasks by day: deadlines (soft red, flag) and planned days (dashed green).
+  const deadlinesByDay = calendarTaskEntries(showDeadlines ? deadlineTasks : []);
 
   // Depts that are active but don't yet have a calendar built (show placeholder banner)
   const DEPTS_WITH_CALENDARS: Department[] = ['lcp', 'toc', 'partnerships', 'ops'];
@@ -558,7 +545,7 @@ export function CalendarView() {
                 Personal
               </button>
               <button onClick={toggleDeadlines} className={showDeadlines ? CHIP_ON : CHIP_OFF}>
-                Deadlines
+                My tasks
               </button>
               <button onClick={toggleRooms} className={showRooms ? CHIP_ON : CHIP_OFF}>
                 Office Rooms
@@ -756,14 +743,14 @@ export function CalendarView() {
                             {/* Deadline task pills */}
                             {dayDeadlines.length > 0 && (
                               <div className="mt-0.5 space-y-0.5">
-                                {dayDeadlines.slice(0, 3).map(task => (
+                                {dayDeadlines.slice(0, 3).map(({ task, kind }) => (
                                   <div
-                                    key={task.id}
-                                    className={`w-full truncate rounded px-1 py-0.5 text-[10px] font-medium leading-tight ${DEADLINE_PILL[task.priority]}`}
-                                    onMouseEnter={(e) => setCalTooltip({ title: task.title, sub: task.priority.toUpperCase(), x: e.clientX, y: e.clientY })}
+                                    key={`${kind}-${task.id}`}
+                                    className={`w-full truncate rounded px-1 py-0.5 text-[10px] font-medium leading-tight ${kind === 'deadline' ? CAL_DEADLINE_PILL : CAL_PLAN_PILL}`}
+                                    onMouseEnter={(e) => setCalTooltip({ title: task.title, sub: kind === 'deadline' ? 'Deadline' : 'Planned to work on it', x: e.clientX, y: e.clientY })}
                                     onMouseLeave={() => setCalTooltip(null)}
                                   >
-                                    {task.title}
+                                    <CalTaskLabel kind={kind} title={task.title} />
                                   </div>
                                 ))}
                                 {dayDeadlines.length > 3 && (

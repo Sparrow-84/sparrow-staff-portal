@@ -33,7 +33,7 @@ import { useNotifications } from '@/chat/NotificationsContext';
 import { markRead } from '@/lib/social';
 import { departmentLabel } from '@/lib/types';
 import { dayDate, isLate } from '@/lib/tasks';
-import { FlagIcon, NewBadge } from '@/components/tasks/TaskBadges';
+import { FlagIcon, NewBadge, openDatePicker } from '@/components/tasks/TaskBadges';
 
 const SYSTEM_LABELS: Record<string, string> = {
   lcp: 'the LifeChange room',
@@ -579,6 +579,7 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
               <input
                 id="t-deadline"
                 type="date"
+                onClick={(e) => openDatePicker(e.currentTarget)}
                 className="field-input !mt-0 flex-1 disabled:opacity-60"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
@@ -608,6 +609,8 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
                 <input
                   type="date"
                   autoFocus={pickingPlan}
+                  ref={(el) => { if (pickingPlan && el && !planDate) openDatePicker(el); }}
+                  onClick={(e) => openDatePicker(e.currentTarget)}
                   className="field-input !mt-0 w-auto py-1 text-xs"
                   value={planDate}
                   onChange={(e) => setPlanDateState(e.target.value)}

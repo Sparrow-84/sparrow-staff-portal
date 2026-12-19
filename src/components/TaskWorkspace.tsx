@@ -282,11 +282,12 @@ export function TaskWorkspace({ currentUser, profiles, tasks, comments, today, o
             today={today}
             onOpen={openEdit}
             onMoveDate={moveToDate}
+            onMoveDeadline={moveDeadline}
             onToggle={toggleDone}
           />
         )}
         {layout === 'calendar' && (
-          <TaskCalendarView tasks={activeTasks} today={today} onOpen={openEdit} onMoveDate={moveDeadline} />
+          <TaskCalendarView tasks={activeTasks} today={today} onOpen={openEdit} onMoveDate={moveDeadline} onMovePlan={moveToDate} />
         )}
         {layout === 'archive' && (
           <TaskArchiveView

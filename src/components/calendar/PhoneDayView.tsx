@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
 import { addDaysISO, dateFromISO, formatDateRange, layoutTimed, localISO } from '@/lib/calendar-layout';
 import { usePrefersReducedMotion } from './useMediaQuery';
+import { CAL_DEADLINE_PILL, CAL_PLAN_PILL } from '@/components/tasks/TaskBadges';
 
 /** One calendar entry, already filtered and colored by the calendar that opens the day view. */
 export interface DayViewItem {
@@ -257,7 +258,7 @@ export function PhoneDayView({ date, items, tasks, onShowTasks, onChangeDate, on
               {deadlines.map((t) => (
                 <div
                   key={`due-${t.id}`}
-                  className="truncate rounded-md border border-red-500 dark:border-red-400 px-2.5 py-1.5 text-sm text-red-700 dark:text-red-300"
+                  className={`truncate rounded-md px-2.5 py-1.5 text-sm ${CAL_DEADLINE_PILL}`}
                 >
                   <span className="font-semibold">Deadline:</span> {t.title}
                 </div>
@@ -265,9 +266,9 @@ export function PhoneDayView({ date, items, tasks, onShowTasks, onChangeDate, on
               {planned.map((t) => (
                 <div
                   key={`plan-${t.id}`}
-                  className="truncate rounded-md border border-dashed border-sparrow-gray dark:border-sparrow-dark-gray px-2.5 py-1.5 text-sm text-sparrow-ink dark:text-sparrow-dark-ink"
+                  className={`truncate rounded-md px-2.5 py-1.5 text-sm ${CAL_PLAN_PILL}`}
                 >
-                  <span className="font-semibold">Planned:</span> {t.title}
+                  <span className="font-semibold">Plan:</span> {t.title}
                 </div>
               ))}
               {!tasks && onShowTasks && (

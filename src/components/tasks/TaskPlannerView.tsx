@@ -1,6 +1,7 @@
 import { useMemo, useState, type DragEvent } from 'react';
 import { isoDate, PRIORITY_META } from '@/lib/tasks';
 import type { TaskWithPeople } from '@/lib/types';
+import { CAL_DEADLINE_PILL, CAL_PLAN_PILL, FlagIcon, TaskCheckCircle, calendarTaskEntries, type CalTaskKind } from './TaskBadges';
 import { LabelPill } from '../LabelPill';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -32,11 +33,14 @@ interface Props {
   tasks: TaskWithPeople[];
   today: string;
   onOpen: (task: TaskWithPeople) => void;
+  /** Moves the plan day (null = Unscheduled). */
   onMoveDate: (taskId: string, dateIso: string | null) => void;
+  /** Moves the deadline (dragging a deadline card). */
+  onMoveDeadline?: (taskId: string, dateIso: string | null) => void;
   onToggle: (task: TaskWithPeople) => void;
 }
 
-export function TaskPlannerView({ tasks, today, onOpen, onMoveDate, onToggle }: Props) {
+export function TaskPlannerView({ tasks, today, onOpen, onMoveDate, onMoveDeadline, onToggle }: Props) {
   const [weekOffset, setWeekOffset] = useState(0);
   const [overDate, setOverDate] = useState<string | null>(null);
   const [overUndated, setOverUndated] = useState(false);
@@ -44,31 +48,20 @@ export function TaskPlannerView({ tasks, today, onOpen, onMoveDate, onToggle }: 
   const weekStart = useMemo(() => getWeekStart(today, weekOffset), [today, weekOffset]);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
 
-  // Week view rule: a deadline in this week shows on its deadline day. Otherwise
-  // a task shows on the day it's planned for (so you can see your plan for the week
-  // without doubling up on deadlines you can already see).
-  const byDate = useMemo(() => {
-    const first = isoDate(days[0]);
-    const last = isoDate(days[days.length - 1]);
-    const inWeek = (d: string | null | undefined) => !!d && d >= first && d <= last;
-    const map = new Map<string, TaskWithPeople[]>();
-    for (const t of tasks) {
-      const day = inWeek(t.due_date) ? t.due_date! : inWeek(t.plan_date) ? t.plan_date! : null;
-      if (!day) continue;
-      const arr = map.get(day) ?? [];
-      arr.push(t);
-      map.set(day, arr);
-    }
-    return map;
-  }, [tasks, days]);
+  // Both dates show: a deadline card (soft red, flag) on the deadline day and a
+  // dashed "plan" card on the day you planned to work on it.
+  const byDate = useMemo(() => calendarTaskEntries(tasks), [tasks]);
 
   const undated = useMemo(() => tasks.filter((t) => !t.due_date && !t.plan_date), [tasks]);
 
   function onDrop(e: DragEvent, iso: string) {
     e.preventDefault();
     setOverDate(null);
-    const id = e.dataTransfer.getData('text/plain');
-    if (id) onMoveDate(id, iso);
+    const data = e.dataTransfer.getData('text/plain');
+    if (!data) return;
+    const [kind, id] = data.includes(':') ? data.split(':') : ['plan', data];
+    if (kind === 'deadline' && onMoveDeadline) onMoveDeadline(id, iso);
+    else onMoveDate(id, iso);
   }
 
   return (
@@ -152,9 +145,10 @@ export function TaskPlannerView({ tasks, today, onOpen, onMoveDate, onToggle }: 
 
               {/* Tasks */}
               <div className="flex flex-1 flex-col gap-1 p-1.5" style={{ minHeight: '5rem' }}>
-                {items.map((t) => (
+                {items.map(({ task: t, kind }) => (
                   <PlannerTask
-                    key={t.id}
+                    key={`${kind}-${t.id}`}
+                    kind={kind}
                     task={t}
                     onOpen={() => onOpen(t)}
                     onToggle={() => onToggle(t)}
@@ -184,7 +178,8 @@ export function TaskPlannerView({ tasks, today, onOpen, onMoveDate, onToggle }: 
         onDrop={(e) => {
           e.preventDefault();
           setOverUndated(false);
-          const id = e.dataTransfer.getData('text/plain');
+          const data = e.dataTransfer.getData('text/plain');
+          const id = data.includes(':') ? data.split(':')[1] : data;
           if (id) onMoveDate(id, null);
         }}
       >
@@ -215,10 +210,12 @@ export function TaskPlannerView({ tasks, today, onOpen, onMoveDate, onToggle }: 
 }
 
 function PlannerTask({
+  kind = 'plan',
   task,
   onOpen,
   onToggle,
 }: {
+  kind?: CalTaskKind;
   task: TaskWithPeople;
   onOpen: () => void;
   onToggle: () => void;
@@ -227,19 +224,13 @@ function PlannerTask({
   return (
     <div
       draggable
-      onDragStart={(e) => e.dataTransfer.setData('text/plain', task.id)}
-      className={`cursor-grab rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-2 py-1.5 active:cursor-grabbing ${done ? 'opacity-50' : ''}`}
+      onDragStart={(e) => e.dataTransfer.setData('text/plain', `${kind}:${task.id}`)}
+      title={kind === 'deadline' ? 'Deadline' : 'Planned to work on it'}
+      className={`cursor-grab rounded-lg px-2 py-1.5 active:cursor-grabbing ${kind === 'deadline' ? CAL_DEADLINE_PILL : CAL_PLAN_PILL} ${done ? 'opacity-50' : ''}`}
     >
       <div className="flex items-start gap-1.5">
-        <input
-          type="checkbox"
-          checked={done}
-          onChange={(e) => {
-            e.stopPropagation();
-            onToggle();
-          }}
-          className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer accent-sparrow-green"
-        />
+        <TaskCheckCircle priority={task.priority} done={done} onClick={onToggle} />
+        {kind === 'deadline' && <FlagIcon className="mt-1 h-3 w-3 shrink-0" />}
         {/*
           Plain clickable div, not a <button> -- a native <button> nested inside
           a draggable ancestor can swallow the browser's drag-initiation gesture

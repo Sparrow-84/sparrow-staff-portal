@@ -2,6 +2,7 @@ import { useMemo, useState, type DragEvent } from 'react';
 import { isoDate, PRIORITY_META, TIER_META, tierForPriority } from '@/lib/tasks';
 import { LABEL_COLORS } from '@/components/LabelPill';
 import type { TaskStatus, TaskWithPeople } from '@/lib/types';
+import { CAL_DEADLINE_PILL, CAL_PLAN_PILL, CalTaskLabel, calendarTaskEntries } from './TaskBadges';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -41,7 +42,10 @@ interface Props {
   tasks: TaskWithPeople[];
   today: string;
   onOpen: (task: TaskWithPeople) => void;
+  /** Dragging a deadline pill moves the deadline. */
   onMoveDate: (taskId: string, dateIso: string) => void;
+  /** Dragging a "Plan:" pill (or an unscheduled task) moves the plan day. */
+  onMovePlan: (taskId: string, dateIso: string) => void;
 }
 
 interface TooltipState {
@@ -76,32 +80,27 @@ function TaskTooltip({ task, x, y }: TooltipState) {
   );
 }
 
-export function TaskCalendarView({ tasks, today, onOpen, onMoveDate }: Props) {
+export function TaskCalendarView({ tasks, today, onOpen, onMoveDate, onMovePlan }: Props) {
   const [y, m] = today.split('-').map(Number);
   const [cursor, setCursor] = useState(new Date(y, m - 1, 1));
   const [overDate, setOverDate] = useState<string | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
 
   const weeks = useMemo(() => monthMatrix(cursor), [cursor]);
-  const byDate = useMemo(() => {
-    const map = new Map<string, TaskWithPeople[]>();
-    for (const t of tasks) {
-      if (!t.due_date) continue;
-      const arr = map.get(t.due_date) ?? [];
-      arr.push(t);
-      map.set(t.due_date, arr);
-    }
-    return map;
-  }, [tasks]);
+  // Both dates show: deadline pills (soft red, flag) and plan pills (dashed green).
+  const byDate = useMemo(() => calendarTaskEntries(tasks), [tasks]);
 
-  // Month view shows deadlines only; this side list is tasks with no deadline.
-  const undated = useMemo(() => tasks.filter((t) => !t.due_date), [tasks]);
+  // Tasks with no deadline and no plan day.
+  const undated = useMemo(() => tasks.filter((t) => !t.due_date && !t.plan_date), [tasks]);
 
   function onDrop(e: DragEvent, iso: string) {
     e.preventDefault();
     setOverDate(null);
-    const id = e.dataTransfer.getData('text/plain');
-    if (id) onMoveDate(id, iso);
+    const data = e.dataTransfer.getData('text/plain');
+    if (!data) return;
+    const [kind, id] = data.includes(':') ? data.split(':') : ['plan', data];
+    if (kind === 'deadline') onMoveDate(id, iso);
+    else onMovePlan(id, iso);
   }
 
   const monthLabel = cursor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -175,22 +174,23 @@ export function TaskCalendarView({ tasks, today, onOpen, onMoveDate }: Props) {
                 </span>
               </div>
               <div className="space-y-1">
-                {items.slice(0, 3).map((t) => (
+                {items.slice(0, 3).map(({ task: t, kind }) => (
                   <button
-                    key={t.id}
+                    key={`${kind}-${t.id}`}
                     draggable
                     onDragStart={(e) => {
-                      e.dataTransfer.setData('text/plain', t.id);
+                      e.dataTransfer.setData('text/plain', `${kind}:${t.id}`);
                       setTooltip(null);
                     }}
                     onMouseEnter={(e) => setTooltip({ task: t, x: e.clientX, y: e.clientY })}
                     onMouseLeave={() => setTooltip(null)}
                     onClick={() => onOpen(t)}
-                    className={`block w-full cursor-grab truncate rounded px-1.5 py-0.5 text-left text-[11px] active:cursor-grabbing ${pillClassFor(t)} ${
+                    title={kind === 'deadline' ? 'Deadline (drag to move it)' : 'Planned to work on it (drag to move it)'}
+                    className={`block w-full cursor-grab truncate rounded px-1.5 py-0.5 text-left text-[11px] active:cursor-grabbing ${kind === 'deadline' ? CAL_DEADLINE_PILL : CAL_PLAN_PILL} ${
                       t.status === 'done' ? 'opacity-50 line-through' : ''
                     }`}
                   >
-                    {t.title}
+                    <CalTaskLabel kind={kind} title={t.title} />
                   </button>
                 ))}
                 {items.length > 3 && (
@@ -206,7 +206,7 @@ export function TaskCalendarView({ tasks, today, onOpen, onMoveDate }: Props) {
       {undated.length > 0 && (
         <div className="mt-4">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-sparrow-gray dark:text-sparrow-dark-gray">
-            No deadline · {undated.length} <span className="font-normal normal-case">(drag onto a day to give it a deadline)</span>
+            Unscheduled · {undated.length} <span className="font-normal normal-case">(drag onto a day to plan it)</span>
           </p>
           <div className="flex flex-wrap gap-2">
             {undated.map((t) => (
@@ -214,7 +214,7 @@ export function TaskCalendarView({ tasks, today, onOpen, onMoveDate }: Props) {
                 key={t.id}
                 draggable
                 onDragStart={(e) => {
-                  e.dataTransfer.setData('text/plain', t.id);
+                  e.dataTransfer.setData('text/plain', `plan:${t.id}`);
                   setTooltip(null);
                 }}
                 onMouseEnter={(e) => setTooltip({ task: t, x: e.clientX, y: e.clientY })}

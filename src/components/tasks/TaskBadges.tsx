@@ -3,6 +3,15 @@ import { createPortal } from 'react-dom';
 import type { Priority, TaskWithPeople } from '@/lib/types';
 import { addDaysIso, isoDate, shortDate, showDay } from '@/lib/tasks';
 
+/** Opens the browser's month picker on the first click (instead of needing two). */
+export function openDatePicker(el: HTMLInputElement | null) {
+  try {
+    el?.showPicker?.();
+  } catch {
+    /* older browsers: the normal click still works */
+  }
+}
+
 // Written out in full so Tailwind keeps these classes.
 const RING: Record<Priority, string> = {
   p1: 'border-priority-p1',
@@ -291,6 +300,8 @@ function MoveDayPopover({
           <input
             type="date"
             autoFocus
+            ref={(el) => openDatePicker(el)}
+            onClick={(e) => openDatePicker(e.currentTarget)}
             min={isoDate(new Date())}
             className="field-input flex-1 py-1 text-xs"
             onChange={(e) => e.target.value && onPick(e.target.value)}
@@ -317,4 +328,55 @@ export function tasksWithNewComments(notifications: { read: boolean; type: strin
     if (!n.read && n.task_id && (n.type === 'commented' || n.type === 'mentioned')) s.add(n.task_id);
   }
   return s;
+}
+
+// ── Tasks on calendars ────────────────────────────────────────────────
+// Every calendar shows both dates, styled so you can tell them apart:
+// a deadline is a soft-red pill with a flag; a planned day is a dashed green
+// outline. If both fall on the same day, it shows once, as the deadline.
+
+export const CAL_DEADLINE_PILL =
+  'border border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-400/40 dark:bg-rose-500/10 dark:text-rose-300';
+export const CAL_PLAN_PILL =
+  'border border-dashed border-sparrow-green/60 bg-white/60 text-sparrow-green dark:border-sparrow-dark-green/60 dark:bg-transparent dark:text-sparrow-dark-green';
+
+export type CalTaskKind = 'deadline' | 'plan';
+export interface CalTaskEntry<T> {
+  task: T;
+  kind: CalTaskKind;
+}
+
+/** Day (YYYY-MM-DD) → the task entries to draw that day. */
+export function calendarTaskEntries<T extends { due_date: string | null; plan_date?: string | null }>(
+  tasks: T[],
+): Map<string, CalTaskEntry<T>[]> {
+  const map = new Map<string, CalTaskEntry<T>[]>();
+  const add = (day: string, e: CalTaskEntry<T>) => {
+    const list = map.get(day) ?? [];
+    list.push(e);
+    map.set(day, list);
+  };
+  for (const t of tasks) {
+    const due = t.due_date?.slice(0, 10) ?? null;
+    const plan = t.plan_date?.slice(0, 10) ?? null;
+    if (due) add(due, { task: t, kind: 'deadline' });
+    if (plan && plan !== due) add(plan, { task: t, kind: 'plan' });
+  }
+  // Deadlines first within a day.
+  for (const list of map.values()) list.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'deadline' ? -1 : 1));
+  return map;
+}
+
+/** The text inside a calendar task pill: a flag for deadlines, "Plan:" for planned days. */
+export function CalTaskLabel({ kind, title }: { kind: CalTaskKind; title: string }) {
+  return kind === 'deadline' ? (
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1">
+      <FlagIcon className="h-2.5 w-2.5 shrink-0" />
+      <span className="truncate">{title}</span>
+    </span>
+  ) : (
+    <span className="block truncate">
+      <span className="font-semibold">Plan:</span> {title}
+    </span>
+  );
 }

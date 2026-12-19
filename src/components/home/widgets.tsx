@@ -8,8 +8,8 @@ import { acceptTask, deferTask, INV_REMINDER_LOCKED_MSG, isLockedInvReminder, pu
 import { markAllRead, markRead } from '@/lib/social';
 import { addQuickWinNote, QUICK_WIN_EMOJI } from '@/lib/quickwins';
 import { expandEvents, KIND_LABEL, getLayerPill } from '@/lib/calendar';
-import { carriedOverFrom, dayDate, isLate, isNewTask, isoDate, PRIORITY_META, shortDate, TIER_META, tierForPriority, todaySections } from '@/lib/tasks';
-import { CarriedOverChip, TaskCheckCircle, DeadlineText, DueTodayBadge, FlagIcon, LateBadge, NewBadge, tasksWithNewComments } from '../tasks/TaskBadges';
+import { carriedOverFrom, dayDate, isLate, isNewTask, isoDate, shortDate, TIER_META, tierForPriority, todaySections } from '@/lib/tasks';
+import { CAL_DEADLINE_PILL, CAL_PLAN_PILL, CalTaskLabel, calendarTaskEntries, openDatePicker, CarriedOverChip, TaskCheckCircle, DeadlineText, DueTodayBadge, FlagIcon, LateBadge, NewBadge, tasksWithNewComments } from '../tasks/TaskBadges';
 
 /** Everything a widget might need — passed whole so each widget reads what it uses. */
 export interface WidgetContext {
@@ -220,6 +220,8 @@ function DatePickerChip({ active, today, onOpen, onPick }: { active: boolean; to
       <input
         type="date"
         autoFocus
+        ref={(el) => openDatePicker(el)}
+        onClick={(e) => openDatePicker(e.currentTarget)}
         min={today}
         className="rounded-md border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-1.5 py-1 text-xs text-sparrow-ink dark:text-sparrow-dark-ink focus:border-sparrow-green dark:focus:border-sparrow-dark-green focus:outline-none focus:ring-1 focus:ring-sparrow-green dark:focus:ring-sparrow-dark-green"
         onChange={(e) => onPick(e.target.value)}
@@ -788,14 +790,10 @@ function MyWeekWidget({ ctx }: { ctx: WidgetContext }) {
     new Date(weekEnd + 'T23:59:59'),
   );
 
-  // Week view rule: a deadline in this week shows on its deadline day; otherwise a
-  // task shows on the day it's planned for. (No double entries.)
-  const inWeek = (d: string | null | undefined) => !!d && d >= weekStart && d <= weekEnd;
-  const weekDay = (t: TaskWithPeople): string | null =>
-    inWeek(t.due_date) ? t.due_date! : inWeek(t.plan_date) ? t.plan_date! : null;
-  const myTasks = ctx.tasks.filter(
-    (t) => t.assignee_id === ctx.me.id && t.status !== 'done' && weekDay(t) !== null,
-  );
+  // Both dates show: deadline (soft red, flag) and planned day (dashed green).
+  const myTasks = ctx.tasks.filter((t) => t.assignee_id === ctx.me.id && t.status !== 'done');
+  const taskEntries = calendarTaskEntries(myTasks);
+  const entriesOn = (date: string) => taskEntries.get(date) ?? [];
 
   const weekSunday = new Date(weekStart + 'T12:00:00');
   const allDays = Array.from({ length: 7 }, (_, i) => {
@@ -828,7 +826,7 @@ function MyWeekWidget({ ctx }: { ctx: WidgetContext }) {
       <div className="flex gap-1 overflow-x-auto pb-1">
         {days.map(({ date, weekday, dayNum, isToday, isPast }) => {
           const dayEvents = weekEvents.filter((o) => isoDate(o.occursAt) === date);
-          const dayTasks = myTasks.filter((t) => weekDay(t) === date);
+          const dayTasks = entriesOn(date);
 
           if (isPast && !isToday) {
             const hasContent = dayEvents.length > 0 || dayTasks.length > 0;
@@ -889,21 +887,17 @@ function MyWeekWidget({ ctx }: { ctx: WidgetContext }) {
                   )}
                 </div>
               ))}
-              {dayTasks.map((t) => {
-                const meta = PRIORITY_META[t.priority];
-                return (
-                  <button
-                    key={t.id}
-                    onClick={(e) => { e.stopPropagation(); ctx.onOpenTask(t); }}
-                    className="mb-0.5 flex w-full items-center gap-1 rounded bg-white/60 dark:bg-sparrow-dark-surface2/60 px-1 py-0.5 text-left text-[10px] hover:bg-white dark:hover:bg-sparrow-dark-surface"
-                    onMouseEnter={(e) => setTooltip({ kind: 'task', task: t, x: e.clientX, y: e.clientY })}
-                    onMouseLeave={() => setTooltip(null)}
-                  >
-                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dot}`} aria-hidden />
-                    <span className="truncate text-sparrow-ink dark:text-sparrow-dark-ink">{t.title}</span>
-                  </button>
-                );
-              })}
+              {dayTasks.map(({ task: t, kind }) => (
+                <button
+                  key={`${kind}-${t.id}`}
+                  onClick={(e) => { e.stopPropagation(); ctx.onOpenTask(t); }}
+                  className={`mb-0.5 flex w-full items-center rounded px-1 py-0.5 text-left text-[10px] ${kind === 'deadline' ? CAL_DEADLINE_PILL : CAL_PLAN_PILL}`}
+                  onMouseEnter={(e) => setTooltip({ kind: 'task', task: t, x: e.clientX, y: e.clientY })}
+                  onMouseLeave={() => setTooltip(null)}
+                >
+                  <CalTaskLabel kind={kind} title={t.title} />
+                </button>
+              ))}
             </div>
           );
         })}
@@ -913,7 +907,7 @@ function MyWeekWidget({ ctx }: { ctx: WidgetContext }) {
         <DayDetailPopup
           date={dayPopup}
           events={weekEvents.filter((o) => isoDate(o.occursAt) === dayPopup)}
-          tasks={myTasks.filter((t) => weekDay(t) === dayPopup)}
+          tasks={entriesOn(dayPopup).map((e) => e.task)}
           notedEventIds={ctx.notedEventIds}
           onClose={() => setDayPopup(null)}
           onNavigateToTask={(id) => {
