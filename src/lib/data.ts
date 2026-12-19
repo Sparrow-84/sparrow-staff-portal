@@ -189,9 +189,13 @@ export async function deferTask(id: string, planDate: string | null): Promise<vo
   if (error) throw new Error(error.message);
 }
 
-/** Moves only the plan day of a task (drag-and-drop, the carried-over picker). */
-export async function setPlanDate(id: string, planDate: string | null): Promise<void> {
-  let { error } = await supabase.from('tasks').update({ plan_date: planDate }).eq('id', id);
+/** Moves only the plan day of a task (drag-and-drop, the carried-over picker).
+ * When it's your own task, giving it a day also takes off its NEW badge (and it
+ * leaves Incoming), same as picking a day in the Incoming widget. */
+export async function setPlanDate(id: string, planDate: string | null, isMine = false): Promise<void> {
+  const patch: Record<string, unknown> = { plan_date: planDate };
+  if (isMine) patch.triage_status = 'accepted';
+  let { error } = await supabase.from('tasks').update(patch).eq('id', id);
   if (error?.message.includes('plan_date')) {
     ({ error } = await supabase.from('tasks').update({ due_date: planDate }).eq('id', id));
   }

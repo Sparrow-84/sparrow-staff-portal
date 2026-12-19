@@ -98,17 +98,18 @@ export function dayDate(iso: string): string {
   return new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
-const byPriority = (a: TaskWithPeople, b: TaskWithPeople) => a.priority.localeCompare(b.priority);
+// Oldest first, so a task you just added lands at the bottom of its list.
+const byAdded = (a: TaskWithPeople, b: TaskWithPeople) => a.created_at.localeCompare(b.created_at);
 
 /** Home "My tasks — today": real deadlines, today's plan, and deadlines this week with no plan. */
 export function todaySections(tasks: TaskWithPeople[], today: string) {
   const open = tasks.filter((t) => t.status !== 'done');
   const deadlines = open
     .filter((t) => isDeadlineNow(t, today))
-    .sort((a, b) => (a.due_date! === b.due_date! ? byPriority(a, b) : a.due_date!.localeCompare(b.due_date!)));
+    .sort((a, b) => (a.due_date! === b.due_date! ? byAdded(a, b) : a.due_date!.localeCompare(b.due_date!)));
   const planned = open
     .filter((t) => !isDeadlineNow(t, today) && !!t.plan_date && t.plan_date <= today)
-    .sort(byPriority);
+    .sort(byAdded);
   const weekOut = addDaysIso(today, 6);
   const dueSoonUnplanned = open
     .filter((t) => !!t.due_date && t.due_date > today && t.due_date <= weekOut && !t.plan_date)
@@ -156,9 +157,9 @@ export function weekListGroups(
     }
   }
 
-  deadlines.sort((a, b) => (a.due_date! === b.due_date! ? byPriority(a, b) : a.due_date!.localeCompare(b.due_date!)));
+  deadlines.sort((a, b) => (a.due_date! === b.due_date! ? byAdded(a, b) : a.due_date!.localeCompare(b.due_date!)));
   // New things (NEW badge or a new comment) go to the top of Unscheduled.
-  unscheduled.sort((a, b) => Number(isFlagged(b)) - Number(isFlagged(a)) || byPriority(a, b));
+  unscheduled.sort((a, b) => Number(isFlagged(b)) - Number(isFlagged(a)) || byAdded(a, b));
 
   const groups: DayGroup[] = [];
   if (deadlines.length > 0) groups.push({ key: 'deadlines', label: 'Deadlines — today and late', items: deadlines });
@@ -169,7 +170,7 @@ export function weekListGroups(
     groups.push({
       key: iso,
       label: iso === today ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'long' }),
-      items: (byDate.get(iso) ?? []).sort(byPriority),
+      items: (byDate.get(iso) ?? []).sort(byAdded),
     });
   }
 

@@ -171,7 +171,7 @@ export function TaskWorkspace({ currentUser, profiles, tasks, comments, today, o
     const t = tasks.find((x) => x.id === taskId);
     if (!t || showDay(t) === dateIso) return;
     startTransition(async () => {
-      await setPlanDate(taskId, dateIso);
+      await setPlanDate(taskId, dateIso, t.assignee_id === currentUser.id);
       onChanged();
     });
   }

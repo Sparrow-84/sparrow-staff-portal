@@ -152,7 +152,7 @@ function NavContent({
           <button onClick={() => onNavigate('inventory')} className={`${itemBase} ${view === 'inventory' ? active : idle}`}>
             My Inventory
             {invDue > 0 && (
-              <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-priority-p1 px-1.5 text-[11px] font-semibold text-white">
+              <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-sparrow-green px-1.5 text-[11px] font-semibold text-white">
                 {invDue}
               </span>
             )}
@@ -218,7 +218,7 @@ function NavContent({
               Operations
               {reviewWaiting > 0 && (
                 <span
-                  className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-priority-p1 px-1.5 text-[11px] font-semibold text-white"
+                  className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-sparrow-green px-1.5 text-[11px] font-semibold text-white"
                   aria-label={`${reviewWaiting} inventory ${reviewWaiting === 1 ? 'sheet' : 'sheets'} waiting for review`}
                 >
                   {reviewWaiting}

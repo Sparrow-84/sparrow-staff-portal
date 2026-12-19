@@ -477,7 +477,8 @@ export function ChatThread({
               onPaste={handlePaste}
               staff={staff}
               disabled={busy}
-              placeholder="Write a message… (@ mention · ⌘B bold · ⌘I italic · ⌘↵ send)"
+              placeholder="Write a message… (@ to mention someone)"
+              title="Shortcuts: ⌘B bold · ⌘I italic · ⌘↵ send"
               className="field-input mt-0 max-h-32 w-full resize-none"
             />
             <button
