@@ -1,6 +1,32 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import type { TaskWithPeople } from '@/lib/types';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { createPortal } from 'react-dom';
+import type { Priority, TaskWithPeople } from '@/lib/types';
 import { addDaysIso, isoDate, shortDate, showDay } from '@/lib/tasks';
+
+// Written out in full so Tailwind keeps these classes.
+const RING: Record<Priority, string> = {
+  p1: 'border-priority-p1',
+  p2: 'border-priority-p2',
+  p3: 'border-priority-p3',
+  p4: 'border-priority-p4',
+};
+
+/** The round, priority-colored check circle used on every task row. */
+export function TaskCheckCircle({ priority, done, onClick }: { priority: Priority; done: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      aria-label={done ? 'Mark not done' : 'Mark done'}
+      className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 bg-white dark:bg-sparrow-dark-surface transition hover:bg-sparrow-sage dark:hover:bg-sparrow-green/15 ${RING[priority]}`}
+    >
+      {done && <span className="h-2.5 w-2.5 rounded-full bg-sparrow-green" />}
+    </button>
+  );
+}
 
 // Small badges shared by the Home "My tasks — today" widget and the Tasks page.
 
@@ -74,9 +100,11 @@ export function CarriedOverChip({
   onMove: (taskId: string, planDate: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
   return (
     <span className="relative inline-flex">
       <button
+        ref={anchor}
         type="button"
         onClick={(e) => {
           e.stopPropagation();
@@ -93,6 +121,7 @@ export function CarriedOverChip({
       </button>
       {open && (
         <MoveDayPopover
+          anchor={anchor.current}
           task={task}
           today={today}
           allTasks={allTasks}
@@ -108,12 +137,14 @@ export function CarriedOverChip({
 }
 
 function MoveDayPopover({
+  anchor,
   task,
   today,
   allTasks,
   onClose,
   onPick,
 }: {
+  anchor: HTMLElement | null;
   task: TaskWithPeople;
   today: string;
   allTasks: TaskWithPeople[];
@@ -121,6 +152,27 @@ function MoveDayPopover({
   onPick: (planDate: string | null) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Rendered on top of the page (not inside the list) so no card edge can clip it.
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    function place() {
+      if (!anchor) return;
+      const a = anchor.getBoundingClientRect();
+      const w = Math.min(352, window.innerWidth - 16);
+      const h = ref.current?.offsetHeight ?? 320;
+      const left = Math.max(8, Math.min(a.left, window.innerWidth - w - 8));
+      const below = a.bottom + 8;
+      const top = below + h > window.innerHeight - 8 ? Math.max(8, a.top - h - 8) : below;
+      setPos({ top, left });
+    }
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [anchor]);
   const [over, setOver] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
 
@@ -176,13 +228,14 @@ function MoveDayPopover({
     };
   }
 
-  return (
+  return createPortal(
     <div
       ref={ref}
       role="dialog"
       aria-label="Move to another day"
       onClick={(e) => e.stopPropagation()}
-      className="absolute right-0 top-full z-50 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card"
+      style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
+      className="fixed z-[60] w-[22rem] max-w-[calc(100vw-1rem)] rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card"
     >
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">Move to another day</p>
@@ -252,7 +305,8 @@ function MoveDayPopover({
           </button>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

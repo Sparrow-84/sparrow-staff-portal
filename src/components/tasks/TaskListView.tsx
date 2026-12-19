@@ -4,7 +4,7 @@ import type { TaskWithPeople } from '@/lib/types';
 import { PriorityChip } from '../PriorityChip';
 import { DeptTag } from '../DeptTag';
 import { LabelPill } from '../LabelPill';
-import { CarriedOverChip, CommentBadge, DeadlineText, DueTodayBadge, LateBadge, NewBadge } from './TaskBadges';
+import { CarriedOverChip, CommentBadge, TaskCheckCircle, DeadlineText, DueTodayBadge, LateBadge, NewBadge } from './TaskBadges';
 
 interface Props {
   tasks: TaskWithPeople[];
@@ -135,14 +135,7 @@ function TaskRow({
       onClick={onOpen}
       className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2"
     >
-      <input
-        type="checkbox"
-        checked={done}
-        onChange={onToggle}
-        onClick={(e) => e.stopPropagation()}
-        aria-label={done ? 'Mark not done' : 'Mark done'}
-        className="h-4 w-4 shrink-0 cursor-pointer accent-sparrow-green"
-      />
+      <TaskCheckCircle priority={task.priority} done={done} onClick={onToggle} />
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">

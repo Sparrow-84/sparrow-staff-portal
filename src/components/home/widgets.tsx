@@ -9,7 +9,7 @@ import { markAllRead, markRead } from '@/lib/social';
 import { addQuickWinNote, QUICK_WIN_EMOJI } from '@/lib/quickwins';
 import { expandEvents, KIND_LABEL, getLayerPill } from '@/lib/calendar';
 import { carriedOverFrom, dayDate, isLate, isNewTask, isoDate, PRIORITY_META, shortDate, TIER_META, tierForPriority, todaySections } from '@/lib/tasks';
-import { CarriedOverChip, DeadlineText, DueTodayBadge, FlagIcon, LateBadge, NewBadge, tasksWithNewComments } from '../tasks/TaskBadges';
+import { CarriedOverChip, TaskCheckCircle, DeadlineText, DueTodayBadge, FlagIcon, LateBadge, NewBadge, tasksWithNewComments } from '../tasks/TaskBadges';
 
 /** Everything a widget might need — passed whole so each widget reads what it uses. */
 export interface WidgetContext {
@@ -136,7 +136,6 @@ function TodayTasksWidget({ ctx }: { ctx: WidgetContext }) {
   }
 
   function row(t: TaskWithPeople, kind: 'deadline' | 'planned') {
-    const meta = PRIORITY_META[t.priority];
     const isFading = fading.has(t.id);
     const late = isLate(t, ctx.today);
     const carried = kind === 'planned' ? carriedOverFrom(t, ctx.today) : null;
@@ -150,16 +149,7 @@ function TodayTasksWidget({ ctx }: { ctx: WidgetContext }) {
             : 'hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2'
         } ${isFading ? 'line-through opacity-50' : ''}`}
       >
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            complete(t);
-          }}
-          aria-label="Complete task"
-          className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 bg-white dark:bg-sparrow-dark-surface transition hover:bg-sparrow-sage dark:hover:bg-sparrow-green/15 ${meta.text.replace('text-', 'border-')}`}
-        >
-          {isFading && <span className="h-2.5 w-2.5 rounded-full bg-sparrow-green" />}
-        </button>
+        <TaskCheckCircle priority={t.priority} done={isFading} onClick={() => complete(t)} />
         {isNewTask(t, ctx.me.id) && <NewBadge />}
         {kind === 'deadline' && (late ? <LateBadge /> : <DueTodayBadge />)}
         <span className="min-w-0 flex-1 truncate text-sm text-sparrow-ink dark:text-sparrow-dark-ink">{t.title}</span>
