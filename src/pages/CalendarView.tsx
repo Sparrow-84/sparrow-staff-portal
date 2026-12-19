@@ -23,6 +23,13 @@ const CALENDAR_HELP_SECTIONS = [
     ],
   },
   {
+    heading: 'Seeing more',
+    items: [
+      { label: 'Events over several days', desc: 'Point at (or tap) a bar to light up the whole event across every week and see its dates. Tap it again to open it.' },
+      { label: 'On a phone', desc: 'Tap any day to see it hour by hour, with your deadlines and planned tasks at the top. Swipe left or right to move between days.' },
+    ],
+  },
+  {
     heading: 'Navigation',
     items: [
       { label: 'Arrows', desc: 'Step forward or back one month.' },
@@ -49,6 +56,14 @@ import { supabase } from '@/lib/supabase';
 import { fetchProfiles } from '@/lib/data';
 import type { Department, Priority, Profile, Task } from '@/lib/types';
 import { DEPARTMENTS } from '@/lib/types';
+import { columnAtPointer, eventDateRange, formatDateRange, getWeekBars, laneDepthByColumn } from '@/lib/calendar-layout';
+import { PhoneDayView, type DayViewItem } from '@/components/calendar/PhoneDayView';
+import { useIsPhone } from '@/components/calendar/useMediaQuery';
+import { useBarHighlight } from '@/components/calendar/useBarHighlight';
+
+/** Height of a day cell's number row (4px cell padding + the 24px number + 2px), so
+ *  multi-day bars start just below the dates they belong to. Matches DeptCalendar. */
+const DAY_NUMBER_ROW_PX = 30;
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = [
@@ -79,7 +94,9 @@ const CHIP_OFF = 'rounded-md border border-sparrow-rule dark:border-sparrow-dark
 const SUB_ON  = 'rounded border border-sparrow-green dark:border-sparrow-dark-green bg-sparrow-green px-2.5 py-0.5 text-[11px] font-medium text-white transition';
 const SUB_OFF = 'rounded border border-sparrow-rule dark:border-sparrow-dark-border px-2.5 py-0.5 text-[11px] font-medium text-sparrow-gray dark:text-sparrow-dark-gray transition hover:text-sparrow-ink dark:hover:text-sparrow-dark-ink';
 
-type DeadlineTask = Pick<Task, 'id' | 'title' | 'due_date' | 'priority' | 'status' | 'source_system' | 'source_ref'>;
+// plan_date ("Plan to work on it") arrives with migration 0266 — undefined until it runs.
+type DeadlineTask = Pick<Task, 'id' | 'title' | 'due_date' | 'priority' | 'status' | 'source_system' | 'source_ref'> & { plan_date?: string | null };
+const DEADLINE_COLUMNS = 'id, title, due_date, priority, status, source_system, source_ref';
 
 interface CalTooltipState {
   title: string;
@@ -123,6 +140,10 @@ export function CalendarView() {
   const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
   const [helpOpen, setHelpOpen] = useState(false);
   const [calTooltip, setCalTooltip] = useState<CalTooltipState | null>(null);
+  // Phone day view: the day (YYYY-MM-DD) open full-screen, or null for the month grid.
+  const isPhone = useIsPhone();
+  const [dayViewDate, setDayViewDate] = useState<string | null>(null);
+  const barHighlight = useBarHighlight(() => setCalTooltip(null));
 
   // Main layer toggles — each independently on/off, all persisted
   const [showAllStaff, setShowAllStaff] = useState(
@@ -276,13 +297,31 @@ export function CalendarView() {
 
   useEffect(() => {
     if (!showDeadlines || !profile?.id) { setDeadlineTasks([]); return; }
-    void supabase
-      .from('tasks')
-      .select('id, title, due_date, priority, status, source_system, source_ref')
-      .eq('assignee_id', profile.id)
-      .neq('status', 'done')
-      .not('due_date', 'is', null)
-      .then(({ data }) => setDeadlineTasks((data ?? []) as DeadlineTask[]));
+    const me = profile.id;
+    let cancelled = false;
+    void (async () => {
+      // Deadlines (due_date) for the month grid, plus planned days (plan_date) for the phone
+      // day view. If migration 0266 hasn't run yet, plan_date doesn't exist and the first
+      // query errors — fall back to deadlines only.
+      const withPlan = await supabase
+        .from('tasks')
+        .select(`${DEADLINE_COLUMNS}, plan_date`)
+        .eq('assignee_id', me)
+        .neq('status', 'done')
+        .or('due_date.not.is.null,plan_date.not.is.null');
+      let rows: DeadlineTask[] = (withPlan.data ?? []) as DeadlineTask[];
+      if (withPlan.error) {
+        const dueOnly = await supabase
+          .from('tasks')
+          .select(DEADLINE_COLUMNS)
+          .eq('assignee_id', me)
+          .neq('status', 'done')
+          .not('due_date', 'is', null);
+        rows = (dueOnly.data ?? []) as DeadlineTask[];
+      }
+      if (!cancelled) setDeadlineTasks(rows);
+    })();
+    return () => { cancelled = true; };
   }, [showDeadlines, profile?.id]);
 
   // Load LCP events flagged for the org calendar when the LCP dept chip is active
@@ -364,6 +403,7 @@ export function CalendarView() {
   // go into a separate array for spanning-bar rendering across the week grid.
   const singleDayByDate = new Map<string, CalendarEvent[]>();
   const visibleMultiDay: CalendarEvent[] = [];
+  const visibleEvents: CalendarEvent[] = []; // everything that passes the layer filters (phone day view)
   for (const ev of events) {
     const isPersonal = ev.is_personal;
     const isAllStaff = !isPersonal && ev.department === null;
@@ -377,6 +417,7 @@ export function CalendarView() {
       !(isMyAgenda && showPersonal) &&
       !isRoomBooked
     ) continue;
+    visibleEvents.push(ev);
 
     const startD = ev.all_day ? ev.starts_at.slice(0, 10) : localISO(new Date(ev.starts_at));
     const endD = ev.all_day && ev.ends_at ? ev.ends_at.slice(0, 10) : startD;
@@ -394,57 +435,8 @@ export function CalendarView() {
   const weeks: Date[][] = [];
   for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
 
-  type MultiDayBar = {
-    event: CalendarEvent;
-    startCol: number;
-    span: number;
-    lane: number;
-    isActualStart: boolean;
-    isActualEnd: boolean;
-  };
-
-  function getBarsForWeek(week: Date[]): MultiDayBar[] {
-    const weekDates = week.map(localISO);
-    const weekStart = weekDates[0];
-    const weekEnd = weekDates[weekDates.length - 1];
-
-    type Raw = Omit<MultiDayBar, 'lane'>;
-    const raw: Raw[] = [];
-
-    for (const ev of visibleMultiDay) {
-      const evStart = ev.starts_at.slice(0, 10); // all multi-day events are all_day; use UTC date directly
-      const evEnd = ev.ends_at!.slice(0, 10);
-      if (evEnd < weekStart || evStart > weekEnd) continue;
-
-      let startCol = 0;
-      for (let c = 0; c < 7; c++) {
-        if (weekDates[c] >= evStart) { startCol = c; break; }
-      }
-      let endCol = 6;
-      for (let c = 6; c >= 0; c--) {
-        if (weekDates[c] <= evEnd) { endCol = c; break; }
-      }
-
-      raw.push({
-        event: ev,
-        startCol,
-        span: endCol - startCol + 1,
-        isActualStart: evStart >= weekStart,
-        isActualEnd: evEnd <= weekEnd,
-      });
-    }
-
-    // Longer spans first so they claim lower lanes
-    raw.sort((a, b) => b.span - a.span || a.startCol - b.startCol);
-
-    const laneEnds: number[] = [];
-    return raw.map(bar => {
-      let lane = laneEnds.findIndex(end => end < bar.startCol);
-      if (lane === -1) lane = laneEnds.length;
-      laneEnds[lane] = bar.startCol + bar.span - 1;
-      return { ...bar, lane };
-    });
-  }
+  // Multi-day bars per week row: lanes are packed per week (see getWeekBars), so a bar
+  // later in the week no longer leaves an empty lane above earlier days.
 
   // Group LCP org-cal events by day
   const lcpEventsByDay = new Map<string, LcpEvent[]>();
@@ -496,6 +488,56 @@ export function CalendarView() {
 
   // Suppress unused import warning — LAYER_PILL referenced via getLayerPill
   void LAYER_PILL;
+
+  // ── Phone day view ──
+  function openDay(dStr: string) {
+    setCalTooltip(null);
+    setDayViewDate(dStr);
+  }
+  function closeDayView() {
+    // Back to the month the person was last looking at in the day view.
+    if (dayViewDate) {
+      const d = new Date(dayViewDate + 'T12:00:00');
+      setYear(d.getFullYear());
+      setMonth(d.getMonth());
+    }
+    setDayViewDate(null);
+  }
+  const dayViewItems: DayViewItem[] = dayViewDate
+    ? [
+        ...visibleEvents.map((ev): DayViewItem => {
+          const r = eventDateRange(ev);
+          return {
+            key: ev.id,
+            title: `${ev.is_personal ? '· ' : ''}${roomPrefix(ev)}${ev.title}`,
+            allDay: ev.all_day,
+            startsAt: ev.starts_at,
+            endsAt: ev.ends_at,
+            startDate: r.start,
+            endDate: r.end,
+            pillClass: eventPillClass(ev),
+            sub: ev.office_room?.name ?? ev.location ?? undefined,
+            hasNotes: notedEventIds.has(ev.id),
+            onOpen: () => setDetailEvent(ev),
+          };
+        }),
+        ...lcpOrgEvents.map((ev): DayViewItem => {
+          const start = localISO(new Date(ev.starts_at));
+          const end = ev.ends_at ? localISO(new Date(ev.ends_at)) : start;
+          return {
+            key: `lcp-${ev.id}`,
+            title: `LCP · ${ev.title}`,
+            allDay: false,
+            startsAt: ev.starts_at,
+            endsAt: ev.ends_at,
+            startDate: start,
+            endDate: end > start ? end : start,
+            pillClass: 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
+            sub: ev.location ?? undefined,
+          };
+        }),
+      ]
+    : [];
 
   return (
     <div className="flex h-full flex-col">
@@ -626,10 +668,10 @@ export function CalendarView() {
 
               {/* Week rows */}
               {weeks.map((week, wi) => {
-                const bars = getBarsForWeek(week);
-                const numLanes = bars.length > 0 ? Math.max(...bars.map(b => b.lane)) + 1 : 0;
-                // Each lane is 20px bar + 2px gap; 4px top margin before first lane
-                const barAreaPx = numLanes > 0 ? 4 + numLanes * 22 : 0;
+                const bars = getWeekBars(visibleMultiDay, week);
+                // Each lane is 20px bar + 2px gap; 4px top margin before the first lane.
+                // Reserve space per day, only as deep as that day's bars actually go.
+                const laneDepth = laneDepthByColumn(bars);
 
                 return (
                   // position:relative so absolutely-positioned bars anchor to this row
@@ -646,15 +688,17 @@ export function CalendarView() {
                         const isExpanded = expandedDays.has(dStr);
                         const shown = isExpanded ? dayEvents : dayEvents.slice(0, 3);
                         const overflow = dayEvents.length - shown.length;
+                        const barSpacePx = laneDepth[col] > 0 ? 4 + laneDepth[col] * 22 + 2 : 0;
 
                         return (
                           <div
                             key={`${dStr}-${col}`}
-                            className={`group min-h-[6rem] border-b border-r border-sparrow-rule dark:border-sparrow-dark-border p-1 ${!inMonth || isPast ? 'bg-sparrow-mist/30 dark:bg-black/20' : ''}`}
-                            style={barAreaPx > 0 ? { paddingTop: barAreaPx + 4 } : undefined}
+                            className={`group min-h-[6rem] border-b border-r border-sparrow-rule dark:border-sparrow-dark-border p-1 ${!inMonth || isPast ? 'bg-sparrow-mist/30 dark:bg-black/20' : ''} ${isPhone ? 'cursor-pointer' : ''}`}
+                            // On a phone the cells are too small to tap into, so any tap opens that day.
+                            onClickCapture={isPhone ? (e) => { e.stopPropagation(); e.preventDefault(); openDay(dStr); } : undefined}
                           >
-                            {/* Day number */}
-                            <div className="flex items-center justify-between">
+                            {/* Day number first; the multi-day bars are drawn in the gap below it. */}
+                            <div className="flex h-6 items-center justify-between">
                               <span className={`grid h-6 w-6 place-items-center rounded-full text-xs font-semibold ${isToday ? 'bg-sparrow-green text-white' : !inMonth ? 'text-sparrow-rule dark:text-sparrow-dark-border' : isPast ? 'text-sparrow-gray dark:text-sparrow-dark-gray' : 'text-sparrow-ink dark:text-sparrow-dark-ink'}`}>
                                 {day.getDate()}
                               </span>
@@ -664,6 +708,7 @@ export function CalendarView() {
                                 aria-label={`Add event on ${dStr}`}
                               >+</button>
                             </div>
+                            {barSpacePx > 0 && <div style={{ height: barSpacePx }} aria-hidden />}
 
                             {/* Single-day events */}
                             <div className={`mt-1 space-y-0.5 ${isPast ? 'opacity-60' : ''}`}>
@@ -733,11 +778,14 @@ export function CalendarView() {
 
                     {/* Multi-day event bars — one element per event per week, absolutely
                         positioned so they span continuously across all covered columns.
-                        Cell content is pushed down via paddingTop to clear the bar area. */}
+                        They sit just below the day numbers; each cell reserves a spacer
+                        as deep as its own bars. Hover/tap lights up the whole event. */}
                     {bars.map(bar => {
                       const leftPct = (bar.startCol / 7) * 100;
                       const widthPct = (bar.span / 7) * 100;
-                      const topPx = 4 + bar.lane * 22;
+                      const topPx = DAY_NUMBER_ROW_PX + 4 + bar.lane * 22;
+                      const range = eventDateRange(bar.event);
+                      const rangeLabel = formatDateRange(range.start, range.end);
                       // Inset 4px on rounded ends so the bar sits inside the cell padding;
                       // otherwise extend edge-to-edge for a seamless spanning appearance.
                       const leftAdj = bar.isActualStart ? 4 : 0;
@@ -749,15 +797,22 @@ export function CalendarView() {
                       return (
                         <button
                           key={`bar-${bar.event.id}-${wi}`}
-                          onClick={() => setDetailEvent(bar.event)}
-                          className={`absolute flex h-5 items-center gap-1 px-1.5 text-left text-[10px] font-medium leading-5 transition hover:opacity-80 ${roundedClass} ${eventPillClass(bar.event)}`}
+                          {...barHighlight.barProps(bar.event.id, {
+                            onShow: (e) => setCalTooltip({ title: bar.event.title, sub: rangeLabel, time: tooltipSub(bar.event), x: e.clientX, y: e.clientY }),
+                            onHide: () => setCalTooltip(null),
+                            onOpen: (e) => {
+                              // Phone: open the day that was tapped; otherwise the event itself.
+                              if (isPhone) openDay(localISO(week[columnAtPointer(bar, e.clientX, e.currentTarget.getBoundingClientRect())]));
+                              else setDetailEvent(bar.event);
+                            },
+                          })}
+                          aria-label={`${bar.event.title} · ${rangeLabel}`}
+                          className={`absolute z-10 flex h-5 items-center gap-1 px-1.5 text-left text-[10px] font-medium leading-5 motion-safe:transition ${roundedClass} ${eventPillClass(bar.event)} ${barHighlight.barStateClass(bar.event.id)}`}
                           style={{
                             left: `calc(${leftPct}% + ${leftAdj}px)`,
                             width: `calc(${widthPct}% - ${leftAdj}px - ${rightAdj}px)`,
                             top: topPx,
                           }}
-                          onMouseEnter={(e) => setCalTooltip({ title: bar.event.title, sub: tooltipSub(bar.event), x: e.clientX, y: e.clientY })}
-                          onMouseLeave={() => setCalTooltip(null)}
                         >
                           <span className="min-w-0 truncate">{roomPrefix(bar.event)}{bar.event.title}</span>
                           {notedEventIds.has(bar.event.id) && (
@@ -843,6 +898,16 @@ export function CalendarView() {
           if (ev) setDetailEvent(ev);
         }}
       />
+      {isPhone && dayViewDate && (
+        <PhoneDayView
+          date={dayViewDate}
+          items={dayViewItems}
+          tasks={showDeadlines ? deadlineTasks : undefined}
+          onShowTasks={toggleDeadlines}
+          onChangeDate={setDayViewDate}
+          onClose={closeDayView}
+        />
+      )}
       {calTooltip && <CalTooltip s={calTooltip} />}
       {notesEvent && profile && (
         <MeetingNotesView

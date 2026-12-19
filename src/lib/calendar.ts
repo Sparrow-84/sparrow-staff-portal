@@ -609,6 +609,40 @@ export async function deleteCalendarEvent(id: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+/** A date that comes from the Grants room (certification due, application opens/deadline). */
+export function isGrantCalendarEvent(ev: Pick<CalendarEvent, 'kind' | 'source_system'>): boolean {
+  return ev.kind === 'grant' || !!ev.source_system?.startsWith('grant_');
+}
+
+/** Removes a Grants-room date from the calendar for good: first remembers it in
+ * calendar_dismissed_sources (migration 0267) so emit_grant_calendar_events() doesn't put it
+ * back on the next calendar load, then deletes the event. If remembering fails (e.g. 0267
+ * hasn't run yet) nothing is deleted and a plain error is thrown instead. */
+export async function dismissGrantCalendarEvent(
+  ev: Pick<CalendarEvent, 'id' | 'source_system' | 'source_ref'>,
+  userId: string,
+): Promise<void> {
+  if (!ev.source_system || !ev.source_ref) {
+    await deleteCalendarEvent(ev.id);
+    return;
+  }
+  const { error: dismissError } = await supabase
+    .from('calendar_dismissed_sources')
+    .upsert(
+      { source_ref: ev.source_ref, source_system: ev.source_system, dismissed_by: userId || null },
+      { onConflict: 'source_ref', ignoreDuplicates: true },
+    );
+  if (dismissError) {
+    const tableMissing = dismissError.code === 'PGRST205' || dismissError.code === '42P01';
+    throw new Error(
+      tableMissing
+        ? "Can't remove this date yet. It needs today's database update (0267), which hasn't run. Nothing was changed."
+        : "Couldn't remove this date. Check your internet and try again. Nothing was changed.",
+    );
+  }
+  await deleteCalendarEvent(ev.id);
+}
+
 export async function deleteCalendarEventAndFuture(recurrenceId: string, fromStartsAt: string): Promise<void> {
   const { error } = await supabase
     .from('calendar_events')

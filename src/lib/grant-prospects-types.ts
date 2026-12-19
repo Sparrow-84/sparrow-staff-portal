@@ -19,6 +19,7 @@ export type GrantProspectStatus =
   | 'decided_pursue'
   | 'waiting_to_open'
   | 'decided_no'
+  | 'not_this_cycle'
   | 'applied'
   | 'awarded';
 
@@ -27,7 +28,10 @@ export const PROSPECT_STATUSES: { value: GrantProspectStatus; label: string }[] 
   { value: 'researching', label: 'Researching' },
   { value: 'decided_pursue', label: 'Decided — Pursue' },
   { value: 'waiting_to_open', label: 'Waiting to open' },
-  { value: 'decided_no', label: 'Decided — No' },
+  // Stored value stays 'decided_no'; only the label changed (2026-12-18).
+  { value: 'decided_no', label: 'Not a fit' },
+  // Added by migration 0267. Until it runs, picking this shows a plain error.
+  { value: 'not_this_cycle', label: 'Not this cycle' },
   { value: 'applied', label: 'Applied' },
   { value: 'awarded', label: 'Awarded 🎉' },
 ];
@@ -50,6 +54,8 @@ export function prospectStatusChip(s: GrantProspectStatus): string {
       return 'bg-violet-100 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300';
     case 'decided_no':
       return 'bg-sparrow-mist dark:bg-sparrow-dark-surface2 text-sparrow-gray dark:text-sparrow-dark-gray';
+    case 'not_this_cycle':
+      return 'bg-sky-100 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300';
     case 'applied':
       return 'bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300';
     case 'awarded':
@@ -65,6 +71,20 @@ export const PROSPECT_ACTIVE_STATUSES: GrantProspectStatus[] = [
   'waiting_to_open',
   'applied',
 ];
+
+/** Statuses shown in the Not Moving Forward tab: "Not a fit" (decided_no) and
+ * "Not this cycle" (might come back later — see revisit_on). */
+export const PROSPECT_NOT_MOVING_STATUSES: GrantProspectStatus[] = ['decided_no', 'not_this_cycle'];
+
+/** "Not this cycle · revisit Mar 1", or just "Not this cycle" with no date. */
+export function notThisCycleLabel(revisitOn: string | null | undefined): string {
+  if (!revisitOn) return 'Not this cycle';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(revisitOn);
+  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(revisitOn);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  const day = d.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  return `Not this cycle · revisit ${day}`;
+}
 
 export interface GrantProspect {
   id: string;
@@ -82,6 +102,9 @@ export interface GrantProspect {
   award_range?: string | null;
   /** "Rolling — no fixed dates" (migration 0236). Undefined until that migration runs. */
   rolling?: boolean;
+  /** "Not this cycle" prospects: the day the owner gets a "Take another look" task
+   * (migration 0267). Undefined until that migration runs. */
+  revisit_on?: string | null;
   findings: string | null;
   decision_reasoning: string | null;
   action_steps: string | null;

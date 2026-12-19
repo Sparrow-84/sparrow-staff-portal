@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { initials, type ChatPerson } from '@/lib/chat';
+import { type ChatPerson } from '@/lib/chat';
+import { Avatar } from '@/components/Avatar';
 
 interface Props {
   value: string;
@@ -152,9 +153,11 @@ export function MentionInput({ value, onChange, onKeyDown, onPaste, staff, disab
             onMouseDown={(e) => { e.preventDefault(); insertMention(suggestion); }}
             className="flex cursor-pointer items-center gap-2 rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-1.5 shadow-sm transition hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2"
           >
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sparrow-green text-[9px] font-bold text-white">
-              {initials(suggestion.full_name)}
-            </span>
+            <Avatar
+              name={suggestion.full_name}
+              photoUrl={suggestion.photo_url}
+              className="h-5 w-5 bg-sparrow-green text-[9px] font-bold text-white"
+            />
             <span className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">{suggestion.full_name}</span>
             <span className="rounded border border-sparrow-rule dark:border-sparrow-dark-border px-1 py-px text-[10px] text-sparrow-gray dark:text-sparrow-dark-gray">Tab</span>
           </div>

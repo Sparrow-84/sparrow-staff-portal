@@ -10,9 +10,9 @@ const TASKS_HELP_SECTIONS = [
   {
     heading: 'Three views',
     items: [
-      { label: 'List', desc: 'Default view. Tasks grouped by status with due dates and priority color. Check off items as you go.' },
+      { label: 'List', desc: 'Default view. Deadlines (today and late) at the top in red, then today and the rest of this week, then Unscheduled. Click a task to open it; drag it to another day to move your plan.' },
       { label: 'Board', desc: 'Kanban columns — Todo, In Progress, Done. Drag a card across columns to update its status.' },
-      { label: 'Calendar', desc: 'Tasks plotted by due date. Drag any task to a new date to reschedule it.' },
+      { label: 'Calendar', desc: 'The month shows deadlines only. Drag a task to a new day to move its deadline.' },
     ],
     note: 'The system remembers which view you last used.',
   },
@@ -27,10 +27,11 @@ const TASKS_HELP_SECTIONS = [
     heading: 'Creating a task',
     items: [
       { label: 'Required', desc: 'Title and who it\'s assigned to. Everything else is optional.' },
-      { label: 'Due date', desc: 'Sets when the task appears in My Week and the Calendar view. Leave blank if there\'s no deadline.' },
+      { label: 'Deadline', desc: 'Only for a hard deadline. It turns red (DUE TODAY, then LATE) when it arrives.' },
+      { label: 'Plan to work on it', desc: 'The day it shows under "Planned for today." Leave it on "On the deadline" to see it on its deadline day. Plans you don\'t get to carry over to the next day.' },
       { label: 'Priority', desc: 'P1 = urgent (red), P2 = high (gold), P3 = normal (blue), P4 = low (gray). Affects sort order and color coding.' },
     ],
-    note: 'Tasks you create or are assigned to automatically appear on your home screen widgets.',
+    note: 'Tasks someone else (or the system) gives you show a NEW badge until you open them. Not yours? Open it and use "Not mine — send it back."',
   },
 ];
 

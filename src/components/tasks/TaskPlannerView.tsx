@@ -44,18 +44,25 @@ export function TaskPlannerView({ tasks, today, onOpen, onMoveDate, onToggle }: 
   const weekStart = useMemo(() => getWeekStart(today, weekOffset), [today, weekOffset]);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
 
+  // Week view rule: a deadline in this week shows on its deadline day. Otherwise
+  // a task shows on the day it's planned for (so you can see your plan for the week
+  // without doubling up on deadlines you can already see).
   const byDate = useMemo(() => {
+    const first = isoDate(days[0]);
+    const last = isoDate(days[days.length - 1]);
+    const inWeek = (d: string | null | undefined) => !!d && d >= first && d <= last;
     const map = new Map<string, TaskWithPeople[]>();
     for (const t of tasks) {
-      if (!t.due_date) continue;
-      const arr = map.get(t.due_date) ?? [];
+      const day = inWeek(t.due_date) ? t.due_date! : inWeek(t.plan_date) ? t.plan_date! : null;
+      if (!day) continue;
+      const arr = map.get(day) ?? [];
       arr.push(t);
-      map.set(t.due_date, arr);
+      map.set(day, arr);
     }
     return map;
-  }, [tasks]);
+  }, [tasks, days]);
 
-  const undated = useMemo(() => tasks.filter((t) => !t.due_date), [tasks]);
+  const undated = useMemo(() => tasks.filter((t) => !t.due_date && !t.plan_date), [tasks]);
 
   function onDrop(e: DragEvent, iso: string) {
     e.preventDefault();

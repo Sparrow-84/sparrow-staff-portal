@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useChat } from '@/chat/ChatContext';
 import { useAuth } from '@/auth/AuthContext';
-import { fetchMyOpenInvTaskCount } from '@/lib/inventory';
+import { fetchMyOpenInvTaskCount, fetchMyReviewCount, INV_REVIEW_CHANGED_EVENT } from '@/lib/inventory';
 
 const COLLAPSED_STORAGE_KEY = 'sparrow-sidebar-collapsed';
 
@@ -88,6 +88,20 @@ function NavContent({
     fetchMyOpenInvTaskCount(profile.id).then((n) => { if (active) setInvDue(n); }).catch(() => {});
     return () => { active = false; };
   }, [profile?.id, view]);
+
+  // Inventory sheets waiting for review. Only the Inventory reviewer
+  // (Operations → Inventory → Submissions → Settings) gets a non-zero count;
+  // the server returns 0 for everyone else, and before migration 0268 runs.
+  // Refetches on navigation and right after an approval or submission.
+  const [reviewWaiting, setReviewWaiting] = useState(0);
+  useEffect(() => {
+    if (!profile?.id || !opsAccess) { setReviewWaiting(0); return; }
+    let active = true;
+    const load = () => { void fetchMyReviewCount().then((n) => { if (active) setReviewWaiting(n); }); };
+    load();
+    window.addEventListener(INV_REVIEW_CHANGED_EVENT, load);
+    return () => { active = false; window.removeEventListener(INV_REVIEW_CHANGED_EVENT, load); };
+  }, [profile?.id, opsAccess, view]);
 
   const itemBase = 'flex items-center gap-2 rounded-lg px-3 py-2 text-left transition';
   const active = 'bg-sparrow-sage dark:bg-sparrow-green/15 font-medium text-sparrow-green dark:text-sparrow-dark-green';
@@ -199,8 +213,17 @@ function NavContent({
             <button
               onClick={() => onNavigate('operations')}
               className={`${itemBase} ${view === 'operations' ? active : idle}`}
+              title={reviewWaiting > 0 ? `${reviewWaiting} inventory ${reviewWaiting === 1 ? 'sheet' : 'sheets'} waiting for your review (Inventory tab)` : undefined}
             >
               Operations
+              {reviewWaiting > 0 && (
+                <span
+                  className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-priority-p1 px-1.5 text-[11px] font-semibold text-white"
+                  aria-label={`${reviewWaiting} inventory ${reviewWaiting === 1 ? 'sheet' : 'sheets'} waiting for review`}
+                >
+                  {reviewWaiting}
+                </span>
+              )}
             </button>
           ) : (
             <span className={`${itemBase} cursor-default text-sparrow-gray/50`}>

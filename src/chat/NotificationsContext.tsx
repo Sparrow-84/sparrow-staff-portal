@@ -13,12 +13,17 @@ const NotificationsContext = createContext<NotificationsState>({ items: [], unre
 // notifications yet, so this is the only freshness mechanism.
 const POLL_MS = 30_000;
 
+// Tasks don't use the bell for these anymore (0266): new tasks show a NEW badge on
+// the Tasks page instead. Hide any old ones still in the table. Task comments and
+// @mentions stay in the bell.
+const HIDDEN_TYPES = new Set(['assigned', 'edited', 'pushed_back']);
+
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<AppNotification[]>([]);
 
   const refresh = useCallback(async () => {
     try {
-      setItems(await fetchNotifications());
+      setItems((await fetchNotifications()).filter((n) => !HIDDEN_TYPES.has(n.type)));
     } catch {
       /* non-critical: keep last good list */
     }

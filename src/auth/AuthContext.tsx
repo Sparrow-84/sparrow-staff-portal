@@ -22,6 +22,36 @@ const AuthContext = createContext<AuthState>({
   patchProfile: () => {},
 });
 
+/** The profile picture Google gives us at sign-in, if any. */
+function googlePhotoUrl(session: Session): string | null {
+  const meta = (session.user.user_metadata ?? {}) as { avatar_url?: unknown; picture?: unknown };
+  const url = typeof meta.avatar_url === 'string' && meta.avatar_url
+    ? meta.avatar_url
+    : typeof meta.picture === 'string' && meta.picture ? meta.picture : null;
+  return url && /^https:\/\//i.test(url) ? url : null;
+}
+
+/** Keep profiles.photo_url in step with the person's Google picture. Staff can
+ *  update their own row (profiles_update_self), so this is a plain update.
+ *  Never blocks or breaks sign-in: any failure is ignored and the initials
+ *  avatar shows instead. */
+async function syncGooglePhoto(
+  session: Session,
+  profile: Profile,
+  isActive: () => boolean,
+  setProfile: (fn: (prev: Profile | null) => Profile | null) => void,
+): Promise<void> {
+  const url = googlePhotoUrl(session);
+  if (!url || url === profile.photo_url) return;
+  try {
+    const { error } = await supabase.from('profiles').update({ photo_url: url }).eq('id', profile.id);
+    if (error || !isActive()) return;
+    setProfile((prev) => (prev && prev.id === profile.id ? { ...prev, photo_url: url } : prev));
+  } catch {
+    /* not important enough to surface */
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -57,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile((data as Profile) ?? null);
         setLoading(false);
       }
+      if (data) void syncGooglePhoto(session, data as Profile, () => active, setProfile);
     })();
     return () => {
       active = false;

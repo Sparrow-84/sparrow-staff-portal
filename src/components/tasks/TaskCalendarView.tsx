@@ -94,6 +94,7 @@ export function TaskCalendarView({ tasks, today, onOpen, onMoveDate }: Props) {
     return map;
   }, [tasks]);
 
+  // Month view shows deadlines only; this side list is tasks with no deadline.
   const undated = useMemo(() => tasks.filter((t) => !t.due_date), [tasks]);
 
   function onDrop(e: DragEvent, iso: string) {
@@ -205,7 +206,7 @@ export function TaskCalendarView({ tasks, today, onOpen, onMoveDate }: Props) {
       {undated.length > 0 && (
         <div className="mt-4">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-sparrow-gray dark:text-sparrow-dark-gray">
-            No date · {undated.length} <span className="font-normal normal-case">(drag onto a day to schedule)</span>
+            No deadline · {undated.length} <span className="font-normal normal-case">(drag onto a day to give it a deadline)</span>
           </p>
           <div className="flex flex-wrap gap-2">
             {undated.map((t) => (

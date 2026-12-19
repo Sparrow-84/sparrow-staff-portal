@@ -61,7 +61,8 @@ const todayIso = () => {
 };
 
 const MOVE_MESSAGE: Partial<Record<GrantProspectStatus, string>> = {
-  decided_no: '→ Moves to the "Not Moving Forward" tab.',
+  decided_no: '→ Moves to the "Not Moving Forward" tab. Its dates come off the calendar.',
+  not_this_cycle: '→ Moves to the "Not Moving Forward" tab. Its dates come off the calendar. Add a revisit date below to get a reminder to look again.',
   awarded: '🎉 Awarded! This will create a real record in "Active Grants" — the prospect closes out as done.',
 };
 
@@ -233,7 +234,9 @@ export function GrantProspectPanel({
       setStatusError(
         status === 'waiting_to_open'
           ? `"Waiting to open" turns on once today's database update (0235) runs. Nothing else was affected.`
-          : "Couldn't change the status — check your internet and try again.",
+          : status === 'not_this_cycle'
+            ? `"Not this cycle" turns on once today's database update (0267) runs. Nothing else was affected.`
+            : "Couldn't change the status — check your internet and try again.",
       );
     } finally {
       setBusy(false);
@@ -245,6 +248,8 @@ export function GrantProspectPanel({
   const awardRangeReady = prospect.award_range !== undefined;
   // Same for the Rolling checkbox (migration 0236).
   const rollingReady = prospect.rolling !== undefined;
+  // And the Revisit on date (migration 0267).
+  const revisitReady = prospect.revisit_on !== undefined;
 
   function setRolling(on: boolean) {
     if (on) {
@@ -357,6 +362,24 @@ export function GrantProspectPanel({
                 <p className="mt-2 rounded-lg bg-sparrow-sage dark:bg-sparrow-green/15 px-3 py-2 text-xs font-medium text-sparrow-green dark:text-sparrow-dark-green">
                   {MOVE_MESSAGE[form.status]}
                 </p>
+              )}
+              {form.status === 'not_this_cycle' && (
+                <label className="mt-3 block max-w-xs">
+                  <span className="text-xs font-medium text-sparrow-gray dark:text-sparrow-dark-gray">
+                    Revisit on <span className="font-normal">(optional)</span>
+                    <InfoTip text="On this day the owner gets a task to take another look at this grant. Leave it blank if there's no date in mind." />
+                  </span>
+                  <input
+                    type="date"
+                    value={form.revisit_on ?? ''}
+                    onChange={(e) => set('revisit_on', e.target.value || null)}
+                    disabled={!revisitReady}
+                    className="field-input disabled:opacity-60"
+                  />
+                  {!revisitReady && (
+                    <p className="mt-1 text-[11px] text-sparrow-gray dark:text-sparrow-dark-gray">Opens once today's database update (0267) runs.</p>
+                  )}
+                </label>
               )}
             </div>
 
@@ -710,6 +733,7 @@ function toInput(prospect: GrantProspect | null): ProspectInput {
     // every save of this prospect fail.
     ...(prospect.award_range !== undefined ? { award_range: prospect.award_range } : {}),
     ...(prospect.rolling !== undefined ? { rolling: prospect.rolling } : {}),
+    ...(prospect.revisit_on !== undefined ? { revisit_on: prospect.revisit_on } : {}),
     // One Notes box: any old Decision reasoning text is folded in (see prospectNotes), and
     // saving clears the old field so it isn't shown twice.
     findings: prospectNotes(prospect),

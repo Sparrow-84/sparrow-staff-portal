@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Drawer } from '@/components/lcp/Drawer';
-import { createGroup, fetchStaff, initials, startDirect, type ChatPerson } from '@/lib/chat';
+import { createGroup, fetchStaff, startDirect, type ChatPerson } from '@/lib/chat';
+import { Avatar } from '@/components/Avatar';
 
 /**
  * Pick one staff member to open a direct message, or several to start a named group.
@@ -115,9 +116,11 @@ export function NewConversationPanel({
                   on ? 'bg-sparrow-sage dark:bg-sparrow-green/15' : 'hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2'
                 }`}
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sparrow-green text-xs font-semibold text-white">
-                  {initials(p.full_name)}
-                </span>
+                <Avatar
+                  name={p.full_name}
+                  photoUrl={p.photo_url}
+                  className="h-9 w-9 bg-sparrow-green text-xs font-semibold text-white"
+                />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm text-sparrow-ink dark:text-sparrow-dark-ink">{p.full_name}</span>
                   <span className="block truncate text-xs capitalize text-sparrow-gray dark:text-sparrow-dark-gray">{p.department}</span>

@@ -3,12 +3,14 @@ import { useAuth } from '@/auth/AuthContext';
 import { fetchProfiles } from '@/lib/data';
 import type { Profile } from '@/lib/types';
 import { assignAvatarColors } from '@/lib/avatarColors';
-import { createGrant, fetchGrants } from '@/lib/grants';
+import { OPEN_GRANT_EVENT, clearPendingGrantOpen, createGrant, fetchGrants, peekPendingGrantOpen, type GrantOpenTarget } from '@/lib/grants';
 import { certificationTone, daysSince, formatDate, formatMoney, notificationCategoryLabel, type Grant } from '@/lib/grants-types';
 import { EMPTY_EXTRAS, fetchGrantTableExtras, fetchProspectTableExtras, type GrantRowExtras } from '@/lib/grants-table-extras';
 import { createProspect, fetchProspectLabels, fetchProspects } from '@/lib/grant-prospects';
 import {
   PROSPECT_ACTIVE_STATUSES,
+  PROSPECT_NOT_MOVING_STATUSES,
+  notThisCycleLabel,
   prospectAwardRange,
   prospectNotes,
   prospectStatusChip,
@@ -32,7 +34,7 @@ type ModuleTab = 'active' | 'prospects' | 'no' | 'past';
 const MODULE_TABS: { key: ModuleTab; label: string; desc: string }[] = [
   { key: 'active', label: 'Active Grants', desc: 'Grants Sparrow currently holds. Dot = certification health (green ok, amber due soon, red overdue).' },
   { key: 'prospects', label: 'Being Pursued', desc: 'Still in motion. Status column shows where each one stands — not researched, researching, decided to pursue, or applied.' },
-  { key: 'no', label: 'Not Moving Forward', desc: 'Ended without funding, whether Sparrow passed or applied and was declined. No due dates here — the record of why matters more.' },
+  { key: 'no', label: 'Not Moving Forward', desc: 'Two kinds live here. "Not a fit": Sparrow passed, or applied and was declined. "Not this cycle": not now, but worth another look later. Pick a revisit date and the owner gets a reminder that day. Neither kind shows on the calendar.' },
   { key: 'past', label: 'Past Grants', desc: 'Wrapped up. Every field, link, and document from when it was active stays intact.' },
 ];
 
@@ -105,6 +107,41 @@ export function GrantsRoom() {
   }, [load]);
 
   const ownerColors = useMemo(() => assignAvatarColors(profiles), [profiles]);
+
+  // "Open in Grants room" from a grant date on the calendar (see openInGrantsRoom). Read on
+  // mount from sessionStorage; the event covers this room already being open.
+  const [pendingOpen, setPendingOpen] = useState<GrantOpenTarget | null>(() => peekPendingGrantOpen());
+  const [jumpNotice, setJumpNotice] = useState<string | null>(null);
+  useEffect(() => {
+    const onOpen = (e: Event) => setPendingOpen((e as CustomEvent<GrantOpenTarget>).detail ?? peekPendingGrantOpen());
+    window.addEventListener(OPEN_GRANT_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_GRANT_EVENT, onOpen);
+  }, []);
+  useEffect(() => {
+    if (!pendingOpen || loading) return;
+    clearPendingGrantOpen();
+    setPendingOpen(null);
+    setJumpNotice(null);
+    if (pendingOpen.kind === 'grant') {
+      const g = grants.find((x) => x.id === pendingOpen.id);
+      if (!g) { setJumpNotice("Couldn't find that grant. It may have been deleted."); return; }
+      setModuleTab(g.status === 'active' ? 'active' : 'past');
+      openGrant(g.id);
+      return;
+    }
+    const p = prospects.find((x) => x.id === pendingOpen.id);
+    if (!p) { setJumpNotice("Couldn't find that prospect. It may have been deleted."); return; }
+    // An awarded prospect lives on as its grant.
+    const awardedGrant = p.status === 'awarded' && p.converted_grant_id ? grants.find((x) => x.id === p.converted_grant_id) : undefined;
+    if (awardedGrant) {
+      setModuleTab(awardedGrant.status === 'active' ? 'active' : 'past');
+      openGrant(awardedGrant.id);
+      return;
+    }
+    setModuleTab(PROSPECT_NOT_MOVING_STATUSES.includes(p.status) ? 'no' : 'prospects');
+    openProspect(p.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingOpen, loading, grants, prospects]);
 
   function openGrant(id: string) {
     setSelectedGrantId(id);
@@ -187,7 +224,7 @@ export function GrantsRoom() {
   const activeGrants = grants.filter((g) => g.status === 'active');
   const pastGrants = grants.filter((g) => g.status === 'past');
   const pursuedProspects = prospects.filter((p) => PROSPECT_ACTIVE_STATUSES.includes(p.status));
-  const notMovingProspects = prospects.filter((p) => p.status === 'decided_no');
+  const notMovingProspects = prospects.filter((p) => PROSPECT_NOT_MOVING_STATUSES.includes(p.status));
 
   const overdueCount = activeGrants.filter((g) => (certificationTone(g.certification_due_date).chip ?? '').includes('priority-p1')).length;
   const currentTab = MODULE_TABS.find((t) => t.key === moduleTab)!;
@@ -220,6 +257,12 @@ export function GrantsRoom() {
         </button>
       </div>
       <p className="mt-2 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{currentTab.desc}</p>
+      {jumpNotice && (
+        <p className="mt-2 text-xs text-priority-p1">
+          {jumpNotice}{' '}
+          <button onClick={() => setJumpNotice(null)} className="font-medium underline">OK</button>
+        </p>
+      )}
 
       {moduleTab === 'active' && overdueCount > 0 && (
         <div className="mt-3 rounded-xl border border-priority-p1/40 bg-priority-p1/10 px-4 py-2 text-sm text-priority-p1">
@@ -660,9 +703,24 @@ function useProspectRenderers(
     const e = x(p.id);
     switch (key) {
       case 'name':
-        return <span className="truncate font-medium text-sparrow-ink dark:text-sparrow-dark-ink" title={p.name}>{p.name}</span>;
+        // "Not this cycle" rows carry their chip right by the name, so it shows even when
+        // the Status column is hidden (it is, by default, in Not Moving Forward).
+        return (
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-medium text-sparrow-ink dark:text-sparrow-dark-ink" title={p.name}>{p.name}</span>
+            {p.status === 'not_this_cycle' && (
+              <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium ${prospectStatusChip(p.status)}`}>
+                {notThisCycleLabel(p.revisit_on)}
+              </span>
+            )}
+          </span>
+        );
       case 'status':
-        return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium ${prospectStatusChip(p.status)}`}>{prospectStatusLabel(p.status)}</span>;
+        return (
+          <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium ${prospectStatusChip(p.status)}`}>
+            {p.status === 'not_this_cycle' ? notThisCycleLabel(p.revisit_on) : prospectStatusLabel(p.status)}
+          </span>
+        );
       case 'tier': return <LabelCell label={tierLabels.find((l) => l.id === p.tier_label_id)} />;
       case 'source': return <LabelCell label={sourceLabels.find((l) => l.id === p.source_label_id)} />;
       case 'award_range': return <TextCell value={prospectAwardRange(p)} />;

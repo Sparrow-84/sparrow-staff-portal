@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
-import { deleteTask, INV_REMINDER_LOCKED_MSG, isLockedInvReminder, setTaskStatus, updateTask } from '@/lib/data';
+import { deleteTask, INV_REMINDER_LOCKED_MSG, isLockedInvReminder, setPlanDate, setTaskStatus, updateTask } from '@/lib/data';
+import { useNotifications } from '@/chat/NotificationsContext';
+import { tasksWithNewComments } from './tasks/TaskBadges';
+import { showDay } from '@/lib/tasks';
 import type { Profile, TaskComment, TaskStatus, TaskWithPeople } from '@/lib/types';
 import { TaskPanel } from './TaskPanel';
 import { TaskListView } from './tasks/TaskListView';
@@ -35,6 +38,8 @@ export function TaskWorkspace({ currentUser, profiles, tasks, comments, today, o
   const [panelTask, setPanelTask] = useState<TaskWithPeople | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelReadOnly, setPanelReadOnly] = useState(false);
+  const { items: notifications } = useNotifications();
+  const newCommentIds = useMemo(() => tasksWithNewComments(notifications), [notifications]);
 
   // Remember the last-used view per the brief ("system remembers which view each user was last in").
   const [layout, setLayout] = useState<Layout>(() => {
@@ -161,7 +166,17 @@ export function TaskWorkspace({ currentUser, profiles, tasks, comments, today, o
       onChanged();
     });
   }
+  /** List + Planner: dragging moves the day you plan to work on it. */
   function moveToDate(taskId: string, dateIso: string | null) {
+    const t = tasks.find((x) => x.id === taskId);
+    if (!t || showDay(t) === dateIso) return;
+    startTransition(async () => {
+      await setPlanDate(taskId, dateIso);
+      onChanged();
+    });
+  }
+  /** Calendar (deadlines only): dragging moves the deadline. */
+  function moveDeadline(taskId: string, dateIso: string | null) {
     const t = tasks.find((x) => x.id === taskId);
     if (!t || t.due_date === dateIso) return;
     startTransition(async () => {
@@ -245,6 +260,7 @@ export function TaskWorkspace({ currentUser, profiles, tasks, comments, today, o
             today={today}
             currentUserId={currentUser.id}
             showAssignee={showAssignee}
+            newCommentIds={newCommentIds}
             onToggle={toggleDone}
             onOpen={openEdit}
             onMoveDate={moveToDate}
@@ -270,7 +286,7 @@ export function TaskWorkspace({ currentUser, profiles, tasks, comments, today, o
           />
         )}
         {layout === 'calendar' && (
-          <TaskCalendarView tasks={activeTasks} today={today} onOpen={openEdit} onMoveDate={moveToDate} />
+          <TaskCalendarView tasks={activeTasks} today={today} onOpen={openEdit} onMoveDate={moveDeadline} />
         )}
         {layout === 'archive' && (
           <TaskArchiveView

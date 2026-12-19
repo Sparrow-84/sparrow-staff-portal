@@ -24,7 +24,7 @@ export function GrantsHelpModal({ open, onClose }: { open: boolean; onClose: () 
             <ul className="space-y-2 text-xs leading-relaxed text-sparrow-gray dark:text-sparrow-dark-gray">
               <li><strong className="text-sparrow-ink dark:text-sparrow-dark-ink">Active Grants</strong> — grants Sparrow currently holds, with ongoing compliance to track (certification dates, funder consent, notifications).</li>
               <li><strong className="text-sparrow-ink dark:text-sparrow-dark-ink">Being Pursued</strong> — leads still in motion: not yet researched, being researched, decided to pursue, or applied and waiting to hear back.</li>
-              <li><strong className="text-sparrow-ink dark:text-sparrow-dark-ink">Not Moving Forward</strong> — leads that ended without funding, whether Sparrow chose not to apply or applied and was declined. Kept for the record of why.</li>
+              <li><strong className="text-sparrow-ink dark:text-sparrow-dark-ink">Not Moving Forward</strong> — two kinds. <em>Not a fit</em>: Sparrow chose not to apply, or applied and was declined. <em>Not this cycle</em>: not now, but worth another look later; add a revisit date and the owner gets a reminder that day. Kept for the record of why.</li>
               <li><strong className="text-sparrow-ink dark:text-sparrow-dark-ink">Past Grants</strong> — Active Grants that have wrapped up. Every field, link, and document stays exactly as it was — nothing gets stripped out.</li>
             </ul>
           </section>

@@ -444,7 +444,8 @@ export function ChatThread({
           initialFile={droppedFile ?? undefined}
         />
       ) : (
-        <div className="border-t border-sparrow-rule dark:border-sparrow-dark-border">
+        // data-no-bounce: dragging on the composer never moves the screen (see useEdgeBounce).
+        <div data-no-bounce className="border-t border-sparrow-rule dark:border-sparrow-dark-border">
           {/* Reply bar */}
           {replyTo && (
             <div className="flex items-center gap-2 border-b border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-mist dark:bg-sparrow-dark-surface2 px-4 py-2">

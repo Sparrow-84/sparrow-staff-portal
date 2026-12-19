@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
+import { Avatar } from '@/components/Avatar';
+import { useEdgeBounce } from '@/hooks/useEdgeBounce';
 import { useChat } from '@/chat/ChatContext';
 import { ChatThread } from '@/components/chat/ChatThread';
 import { NewConversationPanel } from '@/components/chat/NewConversationPanel';
@@ -76,6 +78,12 @@ export function MessagesView({ embedded, onClose }: { embedded?: boolean; onClos
     if (!meId) return;
     void fetchStaff(meId).then(setStaff);
   }, [meId]);
+  // Google profile pictures for direct-message avatars (initials when missing).
+  const photoById = useMemo(() => new Map(staff.map((p) => [p.id, p.photo_url ?? null])), [staff]);
+
+  // Phones: the whole screen gives a little at the top/bottom edge, like iPhone Messages.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEdgeBounce(rootRef);
   const active = conversations.find((c) => c.channel_id === activeId) ?? null;
   const [pendingChat, setPendingChat] = useState<PendingChat | null>(null);
   const activeExt: ExternalConversation | null = activeId && !active
@@ -242,7 +250,8 @@ export function MessagesView({ embedded, onClose }: { embedded?: boolean; onClos
   }
 
   return (
-    <div className={`flex ${embedded ? 'h-full' : 'h-[calc(100vh-7.5rem)]'}`}>
+    <>
+    <div ref={rootRef} className={`flex ${embedded ? 'h-full' : 'h-[calc(100vh-7.5rem)]'}`}>
       {/* Conversation list */}
       <div
         className={`flex w-full flex-col border-r border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface ${
@@ -322,9 +331,12 @@ export function MessagesView({ embedded, onClose }: { embedded?: boolean; onClos
                     isActive ? 'bg-sparrow-sage dark:bg-sparrow-green/15' : 'hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2'
                   }`}
                 >
-                  <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sparrow-green text-sm font-semibold text-white">
-                    {c.kind === 'group' ? '#' : initials(c.other_name)}
-                  </span>
+                  <Avatar
+                    name={c.other_name}
+                    photoUrl={c.kind === 'direct' && c.other_id ? photoById.get(c.other_id) : null}
+                    fallback={c.kind === 'group' ? '#' : undefined}
+                    className="h-10 w-10 bg-sparrow-green text-sm font-semibold text-white"
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-2">
                       <span className="truncate text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">{label}</span>
@@ -414,9 +426,12 @@ export function MessagesView({ embedded, onClose }: { embedded?: boolean; onClos
               >
                 ←
               </button>
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sparrow-green text-xs font-semibold text-white">
-                {active.kind === 'group' ? '#' : initials(active.other_name)}
-              </span>
+              <Avatar
+                name={active.other_name}
+                photoUrl={active.kind === 'direct' && active.other_id ? photoById.get(active.other_id) : null}
+                fallback={active.kind === 'group' ? '#' : undefined}
+                className="h-9 w-9 bg-sparrow-green text-xs font-semibold text-white"
+              />
               <div className="min-w-0 flex-1">
                 {active.kind === 'group' && renaming ? (
                   <input
@@ -519,8 +534,10 @@ export function MessagesView({ embedded, onClose }: { embedded?: boolean; onClos
           </div>
         )}
       </div>
+    </div>
 
-      <NewConversationPanel
+    {/* Outside the bouncing screen so the drawer never moves with it. */}
+    <NewConversationPanel
         open={newOpen}
         meId={meId}
         onClose={() => setNewOpen(false)}
@@ -530,6 +547,6 @@ export function MessagesView({ embedded, onClose }: { embedded?: boolean; onClos
           setActiveId(channelId);
         }}
       />
-    </div>
+    </>
   );
 }

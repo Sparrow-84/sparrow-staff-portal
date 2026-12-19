@@ -15,6 +15,57 @@ async function syncGrantReminderTasks(): Promise<void> {
   }
 }
 
+// ── Jumping to a grant from elsewhere (e.g. a grant date on the calendar) ─────
+// Same handoff as task/event notifications: sessionStorage covers the Grants room not
+// being on screen yet (it reads the key when it mounts), and the window event covers
+// the pieces that are already mounted (the app switches to Operations, Operations
+// switches to its Grants tab, and an open Grants room opens the record).
+export const OPEN_GRANT_EVENT = 'sparrow:openGrant';
+const PENDING_GRANT_KEY = 'sparrow.pendingGrantOpen';
+
+export interface GrantOpenTarget {
+  kind: 'grant' | 'prospect';
+  id: string;
+}
+
+export function openInGrantsRoom(target: GrantOpenTarget): void {
+  sessionStorage.setItem(PENDING_GRANT_KEY, JSON.stringify(target));
+  window.dispatchEvent(new CustomEvent<GrantOpenTarget>(OPEN_GRANT_EVENT, { detail: target }));
+}
+
+/** The grant waiting to be opened, if any. Only reads — the Grants room clears it with
+ * clearPendingGrantOpen() once it has actually opened the record. */
+export function peekPendingGrantOpen(): GrantOpenTarget | null {
+  if (typeof window === 'undefined') return null;
+  const raw = sessionStorage.getItem(PENDING_GRANT_KEY);
+  if (!raw) return null;
+  try {
+    const t = JSON.parse(raw) as GrantOpenTarget;
+    return (t.kind === 'grant' || t.kind === 'prospect') && typeof t.id === 'string' ? t : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingGrantOpen(): void {
+  if (typeof window !== 'undefined') sessionStorage.removeItem(PENDING_GRANT_KEY);
+}
+
+/** Which grant or prospect a calendar event came from, read from its source_ref
+ * ('grant_certification:<grant id>:<date>', 'grant_prospect_opens:<prospect id>:<date>',
+ * 'grant_prospect_deadline:<prospect id>:<date>'). Null for anything else. */
+export function grantTargetFromCalendarRef(
+  sourceSystem: string | null | undefined,
+  sourceRef: string | null | undefined,
+): GrantOpenTarget | null {
+  if (!sourceSystem || !sourceRef) return null;
+  const [system, id] = sourceRef.split(':');
+  if (!id || system !== sourceSystem) return null;
+  if (system === 'grant_certification') return { kind: 'grant', id };
+  if (system === 'grant_prospect_opens' || system === 'grant_prospect_deadline') return { kind: 'prospect', id };
+  return null;
+}
+
 // ── Grants ───────────────────────────────────────────────────────────
 export async function fetchGrants(): Promise<Grant[]> {
   await syncGrantReminderTasks();

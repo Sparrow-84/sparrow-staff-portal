@@ -9,7 +9,7 @@ const ROOMS = [
 
 const WIDGETS = [
   { name: 'My Week', desc: 'All your tasks and meetings for the week in a single view.' },
-  { name: 'Incoming Tasks', desc: 'Tasks assigned to you — accept, defer, or push back.' },
+  { name: 'Incoming Tasks', desc: 'Optional shortcut: new tasks from other people or the system. Pick a day, leave it unscheduled, or send it back. They\'re also on your Tasks page with a NEW badge.' },
   { name: 'Org Calendar', desc: 'All-staff meetings, program sessions, and org events.' },
   { name: 'Notifications', desc: '@mentions, task updates, and system alerts.' },
   { name: 'Team Pulse', desc: "Your team's task load at a glance. Managers only." },

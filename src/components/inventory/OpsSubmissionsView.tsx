@@ -3,6 +3,7 @@ import {
   fetchAllLocations, fetchAllSubmissions,
   fetchAllLocationAssignments, addLocationAssignment, removeLocationAssignment,
   setLocationOwner,
+  fetchInventoryReviewer, setInventoryReviewer, notifyInvReviewChanged,
   type LocationAssignees, type LocationAssignee,
 } from '@/lib/inventory';
 import { fetchProfiles } from '@/lib/data';
@@ -42,6 +43,10 @@ export function OpsSubmissionsView() {
   // (optimistic local state updated) with nothing telling you the actual
   // database write had failed.
   const [assignErr,    setAssignErr]    = useState('');
+  // null while loading; ready = false until migration 0268 runs.
+  const [reviewer,     setReviewer]     = useState<{ ready: boolean; reviewerId: string | null } | null>(null);
+
+  useEffect(() => { void fetchInventoryReviewer().then(setReviewer); }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -255,6 +260,19 @@ export function OpsSubmissionsView() {
             onAdd={handleAdd}
             onRemove={handleRemove}
             onSetOwner={handleSetOwner}
+          />
+        </div>
+      )}
+
+      {reviewer && (
+        <div className="mt-8">
+          <ReviewerSettings
+            reviewer={reviewer}
+            staff={allProfiles.filter((p) => p.ops_access || p.id === reviewer.reviewerId)}
+            onSaved={(id) => {
+              setReviewer({ ready: true, reviewerId: id });
+              notifyInvReviewChanged();
+            }}
           />
         </div>
       )}
@@ -487,6 +505,83 @@ function LocationRow({
                 <option key={p.id} value={p.id}>{p.full_name}</option>
               ))}
             </select>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Settings: Inventory reviewer (migration 0268) ─────────────────────────
+// Same pattern as the House flip lead (House Flips → Settings): one person,
+// stored on inv_settings, changed through an ops-only function.
+
+function ReviewerSettings({
+  reviewer,
+  staff,
+  onSaved,
+}: {
+  reviewer: { ready: boolean; reviewerId: string | null };
+  staff: Profile[];
+  onSaved: (id: string | null) => void;
+}) {
+  const [open,   setOpen]   = useState(reviewer.ready && !reviewer.reviewerId);
+  const [saving, setSaving] = useState(false);
+  const [err,    setErr]    = useState('');
+  const [saved,  setSaved]  = useState('');
+
+  async function choose(id: string | null) {
+    setSaving(true);
+    setErr('');
+    setSaved('');
+    try {
+      await setInventoryReviewer(id);
+      const name = staff.find((p) => p.id === id)?.full_name;
+      setSaved(id ? `${name ?? 'They'} will now see the count of sheets waiting for review.` : 'Reviewer cleared. No one sees the count now.');
+      onSaved(id);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not save.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface overflow-hidden">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center justify-between px-4 py-3 text-left"
+      >
+        <span className="text-sm font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">Settings</span>
+        <span className="text-sparrow-gray dark:text-sparrow-dark-gray">{open ? '−' : '+'}</span>
+      </button>
+      {open && (
+        <div className="border-t border-sparrow-rule dark:border-sparrow-dark-border px-4 py-4 space-y-1.5">
+          <p className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">Inventory reviewer</p>
+          {!reviewer.ready ? (
+            <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+              This setting will be ready after the next database update.
+            </p>
+          ) : (
+            <>
+              <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                Sees a red number next to Operations in the sidebar when sheets are waiting for review. It goes down as they approve them.
+              </p>
+              {err && <p className="text-xs text-priority-p1">{err}</p>}
+              {saved && <p className="text-xs text-sparrow-green dark:text-sparrow-dark-green">{saved}</p>}
+              <select
+                value={reviewer.reviewerId ?? ''}
+                disabled={saving}
+                onChange={(e) => void choose(e.target.value || null)}
+                className="w-full rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-3 py-2 text-sm focus:outline-none focus:border-sparrow-green dark:focus:border-sparrow-dark-green"
+              >
+                <option value="">No one set</option>
+                {staff.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+              </select>
+              <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                Only people with Operations access are listed.
+              </p>
+            </>
           )}
         </div>
       )}

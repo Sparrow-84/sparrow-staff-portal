@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { markAllRead, markRead, type AppNotification } from '@/lib/social';
+import { markAllRead, markRead, markUnread, type AppNotification } from '@/lib/social';
 import { setMyAttendance } from '@/lib/calendar';
 import { useNotifications } from '@/chat/NotificationsContext';
 import type { View } from './Sidebar';
@@ -46,7 +46,7 @@ function describe(n: AppNotification): string {
   if (n.type === 'poll_cancelled') return `${who} cancelled the poll "${n.body ?? 'meeting poll'}"`;
   if (n.type === 'new_contact') return `${who} added a new contact: ${n.body ?? 'a contact'}`;
   if (n.type === 'handoff') return `${who} handed off ${n.body ?? 'a record'} to you`;
-  if (n.type === 'commented') return `${who} commented on a task`;
+  if (n.type === 'commented') return `💬 ${who} commented on a task`;
   return `${who} commented on a task`;
 }
 
@@ -94,6 +94,12 @@ export function NotificationBell({ onNavigate, currentUserId }: { onNavigate: (v
       void load();
     }
   }
+  /** The check circle: "I've seen this" — doesn't open it or count as done. */
+  async function toggleSeen(n: AppNotification) {
+    if (n.read) await markUnread(n.id);
+    else await markRead(n.id);
+    void load();
+  }
   async function clearAll() {
     await markAllRead();
     void load();
@@ -136,7 +142,7 @@ export function NotificationBell({ onNavigate, currentUserId }: { onNavigate: (v
                   onClick={() => setFilter('unread')}
                   className={`rounded-full px-2 py-0.5 font-medium ${filter === 'unread' ? 'bg-sparrow-green/10 text-sparrow-green dark:text-sparrow-dark-green' : 'text-sparrow-gray dark:text-sparrow-dark-gray hover:text-sparrow-ink dark:hover:text-sparrow-dark-ink'}`}
                 >
-                  Unread
+                  New
                 </button>
                 <button
                   onClick={() => setFilter('all')}
@@ -147,7 +153,7 @@ export function NotificationBell({ onNavigate, currentUserId }: { onNavigate: (v
               </div>
               {unread > 0 && (
                 <button onClick={() => void clearAll()} className="text-xs text-sparrow-green dark:text-sparrow-dark-green hover:underline">
-                  Mark all read
+                  Mark all seen
                 </button>
               )}
             </div>
@@ -198,6 +204,21 @@ export function NotificationBell({ onNavigate, currentUserId }: { onNavigate: (v
                           )
                         )}
                       </div>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); void toggleSeen(n); }}
+                        aria-label={n.read ? 'Seen. Mark as new again' : 'Mark as seen'}
+                        title={n.read ? 'Seen. Click to mark as new again' : 'Mark as seen'}
+                        className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 transition ${
+                          n.read
+                            ? 'border-sparrow-green bg-sparrow-green text-white'
+                            : 'border-sparrow-green/40 text-sparrow-green/60 hover:border-sparrow-green hover:text-sparrow-green dark:text-sparrow-dark-green'
+                        }`}
+                      >
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                          <path d="M5 12l5 5L20 7" />
+                        </svg>
+                      </button>
                     </div>
                   </div>
                 </li>

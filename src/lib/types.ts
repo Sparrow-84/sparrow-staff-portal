@@ -79,7 +79,10 @@ export interface Task {
   id: string;
   title: string;
   notes: string | null;
+  /** Hard deadline only (shown in red when today or late). */
   due_date: string | null;
+  /** "Plan to work on it" — the day it shows under Planned for today. Added in 0266; undefined until that runs. */
+  plan_date?: string | null;
   department: Department;
   priority: Priority;
   status: TaskStatus;

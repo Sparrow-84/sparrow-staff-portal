@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { OPEN_GRANT_EVENT, peekPendingGrantOpen } from '@/lib/grants';
 import { RoomSopsButton } from '@/components/documents/RoomSops';
 import { RoomFormsButton } from '@/components/documents/SignwellForms';
 import { RoomTour, useRoomTour, type TourStep } from '@/components/RoomTour';
@@ -57,7 +58,14 @@ const OPS_TOUR_STEPS: TourStep[] = [
 
 export function OperationsRoom() {
   const { tourOpen, dismissTour } = useRoomTour('sparrow_ops_toured_v1');
-  const [opsTab, setOpsTab] = useState<OpsTab>('calendar');
+  // Arriving from "Open in Grants room" on the calendar starts on the Grants tab; the event
+  // covers already being in Operations (its Calendar tab).
+  const [opsTab, setOpsTab] = useState<OpsTab>(() => (peekPendingGrantOpen() ? 'grants' : 'calendar'));
+  useEffect(() => {
+    const open = () => setOpsTab('grants');
+    window.addEventListener(OPEN_GRANT_EVENT, open);
+    return () => window.removeEventListener(OPEN_GRANT_EVENT, open);
+  }, []);
 
   return (
     <div className={`mx-auto px-4 py-8 sm:px-6 ${opsTab === 'inventory' || opsTab === 'grants' ? 'max-w-[1800px]' : 'max-w-4xl'}`}>

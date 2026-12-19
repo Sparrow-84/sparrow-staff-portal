@@ -10,8 +10,11 @@ import {
   type TaskWithPeople,
 } from '@/lib/types';
 import {
+  acceptTask,
   addComment,
   createTask,
+  pushBackTask,
+  setTaskStatus,
   deleteTask,
   deleteFutureRecurringTasks,
   INV_REMINDER_LOCKED_MSG,
@@ -26,6 +29,25 @@ import { MentionInput } from '@/components/chat/MentionInput';
 import { LabelPill } from '@/components/LabelPill';
 import { TaskLabelPicker } from '@/components/tasks/TaskLabelPicker';
 import { useRequiredFields } from '@/hooks/useRequiredFields';
+import { useNotifications } from '@/chat/NotificationsContext';
+import { markRead } from '@/lib/social';
+import { departmentLabel } from '@/lib/types';
+import { dayDate, isLate } from '@/lib/tasks';
+import { FlagIcon, NewBadge } from '@/components/tasks/TaskBadges';
+
+const SYSTEM_LABELS: Record<string, string> = {
+  lcp: 'the LifeChange room',
+  crm: 'Partnerships',
+  toc: 'the Twin Oaks room',
+  resident_services: 'Resident Services',
+  inv: 'Inventory',
+  volunteer: 'Volunteers',
+};
+function systemLabel(src: string | null): string {
+  if (!src) return 'the system';
+  if (src.startsWith('grant')) return 'the Grants room';
+  return SYSTEM_LABELS[src] ?? 'the system';
+}
 
 // ── Recurrence helpers ────────────────────────────────────────────────────────
 
@@ -138,6 +160,15 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [dueDate, setDueDate] = useState('');
+  // "Plan to work on it". '' = no plan day (shows on the deadline, or Unscheduled).
+  const [planDate, setPlanDateState] = useState('');
+  const [pickingPlan, setPickingPlan] = useState(false);
+  // A task someone else (or the system) gave you opens "set", so nothing changes by
+  // accident. Edit unlocks the full form.
+  const [unlocked, setUnlocked] = useState(false);
+  const [sendingBack, setSendingBack] = useState(false);
+  const [sendBackNote, setSendBackNote] = useState('');
+  const { items: notifications, refresh: refreshNotifications } = useNotifications();
   const [department, setDepartment] = useState<Department>('ops');
   const [priority, setPriority] = useState<Priority>('p3');
   const [assigneeId, setAssigneeId] = useState(currentUser.id);
@@ -174,10 +205,15 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
     setRMonthlyMode('date');
     setRDaysOfWeek([]);
     setRUntilDate('');
+    setUnlocked(false);
+    setSendingBack(false);
+    setSendBackNote('');
+    setPickingPlan(false);
     if (task) {
       setTitle(task.title);
       setNotes(task.notes ?? '');
       setDueDate(task.due_date ?? '');
+      setPlanDateState(task.plan_date ?? '');
       setDepartment(task.department);
       setPriority(task.priority);
       setAssigneeId(task.assignee_id);
@@ -188,6 +224,7 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
       setTitle('');
       setNotes('');
       setDueDate('');
+      setPlanDateState('');
       setDepartment(currentUser.department);
       setPriority('p3');
       setAssigneeId(currentUser.id);
@@ -197,6 +234,55 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
       setAssigneeIds([currentUser.id]);
     }
   }, [open, task, currentUser.id, currentUser.department]);
+
+  useEffect(() => {
+    if (!open || !task || task.assignee_id !== currentUser.id) return;
+    if (task.triage_status === 'pending') {
+      void acceptTask(task.id).then(onChanged).catch(() => {});
+    }
+    const unreadForTask = notifications.filter(
+      (n) => !n.read && n.task_id === task.id && (n.type === 'commented' || n.type === 'mentioned'),
+    );
+    if (unreadForTask.length > 0) {
+      void Promise.all(unreadForTask.map((n) => markRead(n.id))).then(() => refreshNotifications()).catch(() => {});
+    }
+    // Only when the panel opens for a task, not on every notification poll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, task?.id]);
+
+  const fromSomeoneElse = !!task && !readOnly && task.assignee_id === currentUser.id && task.created_by !== currentUser.id;
+  const locked = fromSomeoneElse && !unlocked;
+  const senderName = task?.created_by ? task.creator?.full_name ?? 'someone' : systemLabel(task?.source_system ?? null);
+
+  function sendBack() {
+    if (!task) return;
+    startTransition(async () => {
+      try {
+        await pushBackTask(task, sendBackNote.trim());
+        onChanged();
+        onClose();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Could not send it back.');
+      }
+    });
+  }
+
+  function markDoneNow() {
+    if (!task) return;
+    if (isLockedInvReminder(task)) {
+      window.alert(INV_REMINDER_LOCKED_MSG);
+      return;
+    }
+    startTransition(async () => {
+      try {
+        await setTaskStatus(task.id, 'done');
+        onChanged();
+        onClose();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Could not mark it done.');
+      }
+    });
+  }
 
   function toggleAssignee(id: string) {
     setAssigneeIds((prev) => {
@@ -250,7 +336,7 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
   function save() {
     if (!validate()) return;
     if (recurring && !task?.recurrence_id && (!dueDate || !rUntilDate)) {
-      setError('Recurring tasks need a due date and a "Repeat until" date — fill both in, or uncheck "Repeat this task."');
+      setError('Repeating tasks need a deadline and a "Repeat until" date. Fill both in, or uncheck "Repeat this task."');
       return;
     }
     if (task?.recurrence_id && !editChoice) {
@@ -265,6 +351,7 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
       title: title.trim(),
       notes: notes.trim() || null,
       due_date: dueDate || null,
+      plan_date: planDate || null,
       department,
       priority,
       assignee_id: assigneeId,
@@ -282,7 +369,7 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
                     86_400_000,
                 )
               : 0;
-          const { due_date: _dd, status: _st, ...fieldsOnly } = base;
+          const { due_date: _dd, status: _st, plan_date: _pd, ...fieldsOnly } = base;
           await updateFutureRecurringTasks(task.recurrence_id, task.due_date!, fieldsOnly, deltaDays || undefined);
           await updateTask(task.id, base);
         } else if (task && !task.recurrence_id && recurring && futureOccurrenceDates.length > 0) {
@@ -291,7 +378,7 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
           const rid = crypto.randomUUID();
           await updateTask(task.id, { ...base, recurrence_id: rid });
           await Promise.all(
-            futureOccurrenceDates.map((d) => createTask({ ...base, due_date: d, recurrence_id: rid }, currentUser.id)),
+            futureOccurrenceDates.map((d) => createTask({ ...base, due_date: d, plan_date: null, recurrence_id: rid }, currentUser.id)),
           );
         } else if (task) {
           await updateTask(task.id, base);
@@ -301,7 +388,7 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
             assigneeIds.flatMap((aid) => {
               const rid = crypto.randomUUID();
               return occurrenceDates.map((d) =>
-                createTask({ ...base, assignee_id: aid, due_date: d, recurrence_id: rid }, currentUser.id),
+                createTask({ ...base, assignee_id: aid, due_date: d, plan_date: null, recurrence_id: rid }, currentUser.id),
               );
             }),
           );
@@ -406,13 +493,29 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
         }`}
       >
         <div className="flex items-center justify-between border-b border-sparrow-rule dark:border-sparrow-dark-border px-5 py-4">
-          <h2 className="font-serif text-lg font-semibold">
-            {task ? (readOnly ? 'View task' : 'Edit task') : 'New task'}
+          <h2 className="flex items-center gap-2 font-serif text-lg font-semibold">
+            {fromSomeoneElse && task?.triage_status === 'pending' && <NewBadge />}
+            {task ? (readOnly || locked ? 'Task' : 'Edit task') : 'New task'}
           </h2>
-          <button onClick={requestClose} className="btn-ghost" aria-label="Close">
-            ✕
-          </button>
+          <div className="flex items-center gap-1">
+            {locked && (
+              <button onClick={() => setUnlocked(true)} className="btn-ghost border border-sparrow-rule dark:border-sparrow-dark-border text-sm">
+                ✎ Edit
+              </button>
+            )}
+            <button onClick={requestClose} className="btn-ghost" aria-label="Close">
+              ✕
+            </button>
+          </div>
         </div>
+
+        {fromSomeoneElse && task && (
+          <div className="border-b border-amber-200 dark:border-amber-500/30 bg-sparrow-cream dark:bg-sparrow-dark-surface2 px-5 py-2.5">
+            <p className="text-sm text-amber-900 dark:text-amber-200">
+              Sent to you by <span className="font-semibold">{senderName}</span> · {new Date(task.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+            </p>
+          </div>
+        )}
 
         {readOnly && (
           <div className="border-b border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-cream dark:bg-sparrow-dark-surface2 px-5 py-3">
@@ -437,6 +540,9 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
         )}
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
+          {locked && task ? (
+            <LockedSummary task={task} today={today} label={label} labelColor={labelColor} />
+          ) : (<>
           <label className="field-label field-label-required" htmlFor="t-title">
             Task
           </label>
@@ -465,27 +571,62 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
             />
           </div>
 
-          <div className="mt-4">
-            <label className="field-label">Due date</label>
-            <div className="mt-1 flex items-center gap-2">
+          <div className="mt-4 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50/60 dark:bg-red-500/10 p-3">
+            <label className="flex items-center gap-1.5 text-sm font-semibold text-priority-p1" htmlFor="t-deadline">
+              <FlagIcon /> Deadline <span className="font-normal text-sparrow-gray dark:text-sparrow-dark-gray">(only if there's a hard one)</span>
+            </label>
+            <div className="mt-2 flex items-center gap-2">
               <input
+                id="t-deadline"
                 type="date"
                 className="field-input !mt-0 flex-1 disabled:opacity-60"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
                 disabled={readOnly}
               />
-              {!readOnly && (
-                <>
-                  <button type="button" className="btn-ghost" onClick={() => setDueDate(today)}>
-                    Today
-                  </button>
-                  <button type="button" className="btn-ghost" onClick={() => setDueDate(tomorrow)}>
-                    Tomorrow
-                  </button>
-                </>
+              {!readOnly && dueDate && (
+                <button type="button" className="btn-ghost text-xs" onClick={() => setDueDate('')}>
+                  Clear
+                </button>
               )}
             </div>
+          </div>
+
+          <div className="mt-3 rounded-xl border border-sparrow-green/25 bg-sparrow-sage/50 dark:bg-sparrow-green/10 p-3">
+            <p className="text-sm font-semibold text-sparrow-green dark:text-sparrow-dark-green">Plan to work on it</p>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <PlanChip active={!planDate} disabled={readOnly} onClick={() => { setPlanDateState(''); setPickingPlan(false); }}>
+                {dueDate ? 'On the deadline' : 'Not yet'}
+              </PlanChip>
+              <PlanChip active={planDate === today} disabled={readOnly} onClick={() => { setPlanDateState(today); setPickingPlan(false); }}>
+                Today
+              </PlanChip>
+              <PlanChip active={planDate === tomorrow} disabled={readOnly} onClick={() => { setPlanDateState(tomorrow); setPickingPlan(false); }}>
+                Tomorrow
+              </PlanChip>
+              {pickingPlan || (planDate && planDate !== today && planDate !== tomorrow) ? (
+                <input
+                  type="date"
+                  autoFocus={pickingPlan}
+                  className="field-input !mt-0 w-auto py-1 text-xs"
+                  value={planDate}
+                  onChange={(e) => setPlanDateState(e.target.value)}
+                  disabled={readOnly}
+                  aria-label="Plan to work on it on"
+                />
+              ) : (
+                <PlanChip active={false} disabled={readOnly} onClick={() => setPickingPlan(true)}>
+                  Pick a date
+                </PlanChip>
+              )}
+            </div>
+            <p className="mt-2 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+              {planDate
+                ? `Shows under "Planned for today" on ${dayDate(planDate)}.`
+                : dueDate
+                  ? `Shows up on its deadline, ${dayDate(dueDate)}.`
+                  : 'No day yet, so it waits in Unscheduled on your Tasks page.'}
+            </p>
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-3">
@@ -737,6 +878,43 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
             </div>
           )}
 
+          </>)}
+
+          {/* Send back: only on tasks a person gave you */}
+          {fromSomeoneElse && task?.created_by && (
+            <div className="mt-6 rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border p-3">
+              {sendingBack ? (
+                <>
+                  <label className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink" htmlFor="t-sendback">
+                    Not yours? Send it back to {senderName}
+                  </label>
+                  <textarea
+                    id="t-sendback"
+                    autoFocus
+                    rows={2}
+                    className="field-input resize-none"
+                    placeholder="e.g. This falls to Resident Services. Can you send it their way?"
+                    value={sendBackNote}
+                    onChange={(e) => setSendBackNote(e.target.value)}
+                  />
+                  <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                    It leaves your list right away. They'll see your note as a comment.
+                  </p>
+                  <div className="mt-2 flex justify-end gap-2">
+                    <button type="button" onClick={() => setSendingBack(false)} className="btn-ghost text-xs">Cancel</button>
+                    <button type="button" onClick={sendBack} disabled={pending} className="btn-primary text-xs">
+                      {pending ? 'Sending…' : 'Send back'}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <button type="button" onClick={() => setSendingBack(true)} className="text-sm text-sparrow-gray dark:text-sparrow-dark-gray underline hover:text-sparrow-ink dark:hover:text-sparrow-dark-ink">
+                  Not mine — send it back
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Comments (existing tasks only) */}
           {task && (
             <div className="mt-6 border-t border-sparrow-rule dark:border-sparrow-dark-border pt-4">
@@ -774,7 +952,7 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
         </div>
 
         <div className="flex items-center justify-between border-t border-sparrow-rule dark:border-sparrow-dark-border px-5 py-4">
-          {readOnly || editChoice ? (
+          {readOnly || editChoice || locked ? (
             <span />
           ) : task ? (
             deleteChoice ? (
@@ -815,6 +993,15 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
             <button onClick={onClose} className="btn-primary">
               Close
             </button>
+          ) : locked ? (
+            <div className="flex gap-2">
+              <button onClick={onClose} className="btn-ghost">
+                Close
+              </button>
+              <button onClick={markDoneNow} disabled={pending} className="btn-primary">
+                Mark done
+              </button>
+            </div>
           ) : editChoice ? (
             <div className="flex flex-col items-end gap-1.5">
               <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Apply this edit to:</span>
@@ -843,5 +1030,49 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
         </div>
       </aside>
     </>
+  );
+}
+
+function PlanChip({ active, disabled, onClick, children }: { active: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition disabled:opacity-60 ${
+        active
+          ? 'border-sparrow-green bg-sparrow-green text-white'
+          : 'border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface text-sparrow-green dark:text-sparrow-dark-green hover:border-sparrow-green'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Read-only "set" view of a task someone gave you. Edit (in the header) unlocks the form. */
+function LockedSummary({ task, today, label, labelColor }: { task: TaskWithPeople; today: string; label: string; labelColor: string }) {
+  const late = isLate(task, today);
+  const row = (k: string, v: React.ReactNode) => (
+    <>
+      <dt className="text-sparrow-gray dark:text-sparrow-dark-gray">{k}</dt>
+      <dd className="text-sparrow-ink dark:text-sparrow-dark-ink">{v}</dd>
+    </>
+  );
+  return (
+    <div>
+      <h3 className="text-lg font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">{task.title}</h3>
+      {task.notes && <p className="mt-2 whitespace-pre-wrap text-sm text-sparrow-ink/90 dark:text-sparrow-dark-ink/90">{task.notes}</p>}
+      <dl className="mt-4 grid grid-cols-[8.5rem_1fr] gap-x-3 gap-y-2 rounded-xl bg-sparrow-mist dark:bg-sparrow-dark-surface2 px-4 py-3 text-sm">
+        {row('Deadline', task.due_date ? (
+          <span className={late || task.due_date === today ? 'font-semibold text-priority-p1' : ''}>{dayDate(task.due_date)}{late ? ' · late' : task.due_date === today ? ' · today' : ''}</span>
+        ) : 'None')}
+        {row('Plan to work on it', task.plan_date ? dayDate(task.plan_date) : task.due_date ? 'On the deadline' : 'Not yet')}
+        {row('Department', departmentLabel(task.department))}
+        {row('Priority', PRIORITIES.find((p) => p.value === task.priority)?.label ?? task.priority)}
+        {row('Label', label ? <LabelPill label={label} color={labelColor} /> : 'None')}
+        {row('Status', task.status === 'in_progress' ? 'In progress' : task.status === 'done' ? 'Done' : 'To do')}
+      </dl>
+    </div>
   );
 }

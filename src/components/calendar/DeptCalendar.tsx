@@ -21,6 +21,10 @@ import type { Department, Profile } from '@/lib/types';
 import { AddOrgEventPanel } from './AddOrgEventPanel';
 import { OrgEventDetailPanel } from './OrgEventDetailPanel';
 import { MeetingNotesView } from './MeetingNotesView';
+import { PhoneDayView, type DayViewItem } from './PhoneDayView';
+import { useIsPhone } from './useMediaQuery';
+import { useBarHighlight } from './useBarHighlight';
+import { columnAtPointer, eventDateRange, formatDateRange, getWeekBars, laneDepthByColumn, localISO } from '@/lib/calendar-layout';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -32,23 +36,11 @@ const MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-function localISO(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 function shortTime(iso: string): string {
   return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
 interface TooltipState { title: string; sub?: string; time?: string; x: number; y: number; }
-
-type MultiDayBar = {
-  event: CalendarEvent;
-  startCol: number;
-  span: number;
-  lane: number;
-  isActualStart: boolean;
-  isActualEnd: boolean;
-};
 
 interface Props {
   department: Department;
@@ -95,6 +87,19 @@ export function DeptCalendar({ department, showEvents = true, extraToolbar, onMo
   const [notesEvent, setNotesEvent] = useState<CalendarEvent | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [expandedDays, setExpandedDays] = useState<Set<string>>(new Set());
+  // Phone day view: the day (YYYY-MM-DD) open full-screen, or null for the month grid.
+  const isPhone = useIsPhone();
+  const [dayViewDate, setDayViewDate] = useState<string | null>(null);
+  const barHighlight = useBarHighlight(() => setTooltip(null));
+  function openDay(dStr: string) { setTooltip(null); setDayViewDate(dStr); }
+  function closeDayView() {
+    if (dayViewDate) {
+      const d = new Date(dayViewDate + 'T12:00:00');
+      setYear(d.getFullYear());
+      setMonth(d.getMonth());
+    }
+    setDayViewDate(null);
+  }
 
   const load = useCallback(async () => {
     try {
@@ -148,36 +153,26 @@ export function DeptCalendar({ department, showEvents = true, extraToolbar, onMo
   const weeks: Date[][] = [];
   for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
 
-  function getBarsForWeek(week: Date[]): MultiDayBar[] {
-    const weekDates = week.map(localISO);
-    const weekStart = weekDates[0];
-    const weekEnd = weekDates[weekDates.length - 1];
-
-    type Raw = Omit<MultiDayBar, 'lane'>;
-    const raw: Raw[] = [];
-    for (const ev of visibleMultiDay) {
-      const evStart = ev.starts_at.slice(0, 10);
-      const evEnd = ev.ends_at!.slice(0, 10);
-      if (evEnd < weekStart || evStart > weekEnd) continue;
-      let startCol = 0;
-      for (let c = 0; c < 7; c++) {
-        if (weekDates[c] >= evStart) { startCol = c; break; }
-      }
-      let endCol = 6;
-      for (let c = 6; c >= 0; c--) {
-        if (weekDates[c] <= evEnd) { endCol = c; break; }
-      }
-      raw.push({ event: ev, startCol, span: endCol - startCol + 1, isActualStart: evStart >= weekStart, isActualEnd: evEnd <= weekEnd });
-    }
-    raw.sort((a, b) => b.span - a.span || a.startCol - b.startCol);
-    const laneEnds: number[] = [];
-    return raw.map((bar) => {
-      let lane = laneEnds.findIndex((end) => end < bar.startCol);
-      if (lane === -1) lane = laneEnds.length;
-      laneEnds[lane] = bar.startCol + bar.span - 1;
-      return { ...bar, lane };
-    });
-  }
+  // Phone day view items: the same department events the grid shows.
+  const dayViewItems: DayViewItem[] = dayViewDate
+    ? deptEvents.map((ev): DayViewItem => {
+        const r = eventDateRange(ev);
+        return {
+          key: ev.id,
+          title: ev.title,
+          allDay: ev.all_day,
+          startsAt: ev.starts_at,
+          endsAt: ev.ends_at,
+          startDate: r.start,
+          endDate: r.end,
+          pillClass: eventPillClass(ev),
+          sub: ev.office_room?.name ?? ev.location ?? undefined,
+          hasNotes: notedEventIds.has(ev.id),
+          // If the room takes over the click (e.g. opens another tab), leave the day view.
+          onOpen: () => { if (onEventClick?.(ev)) { setDayViewDate(null); return; } setDetailEvent(ev); },
+        };
+      })
+    : [];
 
   function prevMonth() {
     if (month === 0) { setYear((y) => y - 1); setMonth(11); } else setMonth((m) => m - 1);
@@ -238,10 +233,11 @@ export function DeptCalendar({ department, showEvents = true, extraToolbar, onMo
 
             {/* Week rows */}
             {weeks.map((week, wi) => {
-              const bars = getBarsForWeek(week);
-              const numLanes = bars.length > 0 ? Math.max(...bars.map((b) => b.lane)) + 1 : 0;
+              const bars = getWeekBars(visibleMultiDay, week);
+              // Each day reserves space only as deep as its own bars go (plus any caller overlay,
+              // which spans the whole week).
+              const laneDepth = laneDepthByColumn(bars);
               const overlayH = weekOverlayHeight ? weekOverlayHeight(week) : 0;
-              const barAreaPx = (numLanes > 0 ? 4 + numLanes * 22 : 0) + overlayH;
 
               return (
                 <div key={wi} className="relative">
@@ -254,12 +250,22 @@ export function DeptCalendar({ department, showEvents = true, extraToolbar, onMo
                   )}
 
                   {/* Multi-day bars */}
-                  {bars.map((bar, bi) => (
+                  {bars.map((bar, bi) => {
+                    const range = eventDateRange(bar.event);
+                    const rangeLabel = formatDateRange(range.start, range.end);
+                    return (
                     <button
                       key={`bar-${bi}`}
-                      onClick={() => openEvent(bar.event)}
-                      onMouseEnter={(e) => setTooltip({ title: bar.event.title, sub: bar.event.label?.name ?? KIND_LABEL[bar.event.kind], x: e.clientX, y: e.clientY })}
-                      onMouseLeave={() => setTooltip(null)}
+                      {...barHighlight.barProps(bar.event.id, {
+                        onShow: (e) => setTooltip({ title: bar.event.title, sub: rangeLabel, time: bar.event.label?.name ?? KIND_LABEL[bar.event.kind], x: e.clientX, y: e.clientY }),
+                        onHide: () => setTooltip(null),
+                        onOpen: (e) => {
+                          // Phone: open the day that was tapped; otherwise the event itself.
+                          if (isPhone) openDay(localISO(week[columnAtPointer(bar, e.clientX, e.currentTarget.getBoundingClientRect())]));
+                          else openEvent(bar.event);
+                        },
+                      })}
+                      aria-label={`${bar.event.title} · ${rangeLabel}`}
                       style={{
                         position: 'absolute',
                         top: DAY_NUMBER_ROW_PX + overlayH + 4 + bar.lane * 22,
@@ -268,14 +274,15 @@ export function DeptCalendar({ department, showEvents = true, extraToolbar, onMo
                         height: 20,
                         borderRadius: bar.isActualStart && bar.isActualEnd ? 4 : bar.isActualStart ? '4px 0 0 4px' : bar.isActualEnd ? '0 4px 4px 0' : 0,
                       }}
-                      className={`z-10 flex items-center gap-1 px-1.5 text-left text-[10px] font-medium leading-5 transition hover:opacity-75 ${eventPillClass(bar.event)}`}
+                      className={`z-10 flex items-center gap-1 px-1.5 text-left text-[10px] font-medium leading-5 motion-safe:transition ${eventPillClass(bar.event)} ${barHighlight.barStateClass(bar.event.id)}`}
                     >
                       <span className="min-w-0 truncate">{bar.isActualStart ? bar.event.title : ''}</span>
                       {bar.isActualStart && notedEventIds.has(bar.event.id) && (
                         <span className="h-1.5 w-1.5 shrink-0 rounded-full border border-black/40 bg-white dark:bg-sparrow-dark-surface" aria-hidden />
                       )}
                     </button>
-                  ))}
+                    );
+                  })}
 
                   <div className="grid grid-cols-7">
                     {week.map((day, col) => {
@@ -287,11 +294,14 @@ export function DeptCalendar({ department, showEvents = true, extraToolbar, onMo
                       const isExpanded = expandedDays.has(dStr);
                       const shown = isExpanded ? dayEvents : dayEvents.slice(0, 3);
                       const overflow = dayEvents.length - shown.length;
+                      const barAreaPx = overlayH + (laneDepth[col] > 0 ? 4 + laneDepth[col] * 22 : 0);
 
                       return (
                         <div
                           key={`${dStr}-${col}`}
-                          className={`group min-h-[6rem] border-b border-r border-sparrow-rule dark:border-sparrow-dark-border p-1 ${!inMonth || isPast ? 'bg-sparrow-mist/30 dark:bg-black/20' : ''}`}
+                          className={`group min-h-[6rem] border-b border-r border-sparrow-rule dark:border-sparrow-dark-border p-1 ${!inMonth || isPast ? 'bg-sparrow-mist/30 dark:bg-black/20' : ''} ${isPhone ? 'cursor-pointer' : ''}`}
+                          // On a phone the cells are too small to tap into, so any tap opens that day.
+                          onClickCapture={isPhone ? (e) => { e.stopPropagation(); e.preventDefault(); openDay(dStr); } : undefined}
                         >
                           {/* Day number first; the multi-day bars are drawn in the gap below it. */}
                           <div className="flex h-6 items-center justify-between">
@@ -353,6 +363,15 @@ export function DeptCalendar({ department, showEvents = true, extraToolbar, onMo
           {tooltip.sub && <p className="mt-0.5 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{tooltip.sub}</p>}
           {tooltip.time && <p className="mt-0.5 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{tooltip.time}</p>}
         </div>
+      )}
+
+      {isPhone && dayViewDate && (
+        <PhoneDayView
+          date={dayViewDate}
+          items={dayViewItems}
+          onChangeDate={setDayViewDate}
+          onClose={closeDayView}
+        />
       )}
 
       {/* Panels */}

@@ -412,6 +412,7 @@ export async function submitForReview(id: string): Promise<void> {
     })
     .eq('id', id);
   if (error) throw new Error(error.message);
+  notifyInvReviewChanged();
 }
 
 /** Whether the current user is the one who submits this location's sheet,
@@ -448,6 +449,7 @@ export async function fetchSubmitRole(
 export async function approveSubmission(id: string): Promise<void> {
   const { error } = await supabase.rpc('inv_approve_submission', { p_submission_id: id });
   if (error) throw new Error(error.message);
+  notifyInvReviewChanged();
 }
 
 // ── Additions ─────────────────────────────────────────────────────────────
@@ -1053,6 +1055,37 @@ export async function fetchInvSettings(): Promise<InvSettings | null> {
     .maybeSingle();
   if (error) return null;
   return (data as InvSettings | null) ?? { house_flip_lead_id: null };
+}
+
+// ── Inventory reviewer (migration 0268) ──────────────────────────────────
+
+/** The staff member who reviews monthly sheets. ready = false until 0268 runs. */
+export async function fetchInventoryReviewer(): Promise<{ ready: boolean; reviewerId: string | null }> {
+  const { data, error } = await supabase
+    .from('inv_settings')
+    .select('inventory_reviewer_id')
+    .maybeSingle();
+  if (error) return { ready: false, reviewerId: null };
+  return { ready: true, reviewerId: (data as { inventory_reviewer_id: string | null } | null)?.inventory_reviewer_id ?? null };
+}
+
+export async function setInventoryReviewer(profileId: string | null): Promise<void> {
+  const { error } = await supabase.rpc('inv_set_inventory_reviewer', { p_profile_id: profileId });
+  if (error) throw new Error(error.message);
+}
+
+/** Sheets waiting for review — the reviewer's sidebar badge. Always 0 for
+ *  everyone else, and 0 (never an error) before 0268 runs. */
+export async function fetchMyReviewCount(): Promise<number> {
+  const { data, error } = await supabase.rpc('inv_my_review_count');
+  if (error) return 0;
+  return typeof data === 'number' ? data : 0;
+}
+
+/** Fired after an approval (or a reviewer change) so the sidebar badge refetches right away. */
+export const INV_REVIEW_CHANGED_EVENT = 'sparrow:inv-review-changed';
+export function notifyInvReviewChanged(): void {
+  window.dispatchEvent(new Event(INV_REVIEW_CHANGED_EVENT));
 }
 
 export async function setHouseFlipLead(profileId: string | null): Promise<void> {

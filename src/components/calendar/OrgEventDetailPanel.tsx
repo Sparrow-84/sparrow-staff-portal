@@ -5,6 +5,8 @@ import {
   addEventComment,
   deleteCalendarEvent,
   deleteCalendarEventAndFuture,
+  dismissGrantCalendarEvent,
+  isGrantCalendarEvent,
   fetchEventNotifyRecipients,
   notifyEventChange,
   fetchEventAttendees,
@@ -35,6 +37,8 @@ import type { OfficeRoom, Profile } from '@/lib/types';
 import { useRequiredFields } from '@/hooks/useRequiredFields';
 import { SPARROW_OFFICE_ADDRESS, SPARROW_OFFICE_LOCATION, isSparrowOffice } from '@/lib/sparrowOffice';
 import { fetchExternalInvites, inviteExternalToEvent, type ExternalInvite } from '@/lib/externalInvites';
+import { grantTargetFromCalendarRef, openInGrantsRoom } from '@/lib/grants';
+import { useAuth } from '@/auth/AuthContext';
 
 interface Props {
   event: CalendarEvent | null;
@@ -48,6 +52,7 @@ interface Props {
 }
 
 export function OrgEventDetailPanel({ event, currentUserId, isAdmin, profiles, onClose, onDeleted, onUpdated, onOpenNotes }: Props) {
+  const { profile } = useAuth();
   const [mode, setMode] = useState<'view' | 'edit'>('view');
   const [confirm, setConfirm] = useState(false);
   const [notesPreview, setNotesPreview] = useState<{ prep: string; live: string; shared: string } | null>(null);
@@ -367,7 +372,11 @@ export function OrgEventDetailPanel({ event, currentUserId, isAdmin, profiles, o
     try {
       // Look up who to tell BEFORE deleting: their attendance rows are deleted with the event.
       const recipients = event.is_personal ? [] : await fetchEventNotifyRecipients(event.id);
-      if (mode === 'future' && event.recurrence_id) {
+      if (isGrantCalendarEvent(event)) {
+        // Remembered first so the Grants sync doesn't put it straight back; if that
+        // fails, nothing is deleted.
+        await dismissGrantCalendarEvent(event, currentUserId);
+      } else if (mode === 'future' && event.recurrence_id) {
         await deleteCalendarEventAndFuture(event.recurrence_id, event.starts_at);
       } else {
         await deleteCalendarEvent(event.id);
@@ -390,6 +399,11 @@ export function OrgEventDetailPanel({ event, currentUserId, isAdmin, profiles, o
   // Session Cal-only (enforced in the DB too); RSVP/comments/labels/room
   // booking are fully editable here same as any other event.
   const isLcpSession = event.source_system === 'lcp_session';
+  // A date that comes from the Grants room — deleting it is remembered so it stays gone,
+  // and "Open in Grants room" jumps to the grant/prospect it belongs to.
+  const isGrantEvent = isGrantCalendarEvent(event);
+  const grantTarget = isGrantEvent ? grantTargetFromCalendarRef(event.source_system, event.source_ref) : null;
+  const canOpenGrants = isAdmin || !!profile?.ops_access;
 
   // For all-day events use the ISO date component directly (avoids UTC-midnight timezone shift).
   // Use noon local time for Date objects so toLocaleDateString() never returns the wrong day.
@@ -397,19 +411,25 @@ export function OrgEventDetailPanel({ event, currentUserId, isAdmin, profiles, o
   const endDateStr = event.ends_at
     ? (event.all_day ? event.ends_at.slice(0, 10) : toLocalDate(event.ends_at))
     : '';
-  const isMultiDay = event.all_day && endDateStr && endDateStr > startDateStr;
+  // Any event that ends on a later day than it starts (all-day or timed) shows the full range.
+  const isMultiDay = !!endDateStr && endDateStr > startDateStr;
   const startsAt = event.all_day ? new Date(startDateStr + 'T12:00:00') : new Date(event.starts_at);
   const endsAt = event.ends_at
     ? (event.all_day ? new Date(endDateStr + 'T12:00:00') : new Date(event.ends_at))
     : null;
 
-  const dateLabel = isMultiDay
-    ? `${startsAt.toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric' })} – ${endsAt!.toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}`
+  // "Fri, Dec 18 – Sun, Jan 3" — the year is added only when the range isn't all this year.
+  const thisYear = new Date().getFullYear();
+  const rangeShowsYear = !!endsAt && (startsAt.getFullYear() !== thisYear || endsAt.getFullYear() !== thisYear);
+  const dateLabel = isMultiDay && endsAt
+    ? `${startsAt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(rangeShowsYear && startsAt.getFullYear() !== endsAt.getFullYear() ? { year: 'numeric' } : {}) })} – ${endsAt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(rangeShowsYear ? { year: 'numeric' } : {}) })}`
     : startsAt.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   const timeLabel = event.all_day
     ? isMultiDay ? 'Multi-day event' : 'All day'
     : endsAt
-      ? `${startsAt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} – ${endsAt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+      ? isMultiDay
+        ? `Starts ${startsAt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · ends ${endsAt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+        : `${startsAt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} – ${endsAt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
       : startsAt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
   function renderFooter() {
@@ -455,13 +475,23 @@ export function OrgEventDetailPanel({ event, currentUserId, isAdmin, profiles, o
       return (
         <div className="space-y-2">
           <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-            {isRecurring
-              ? 'Delete just this event, or this one and all future events in the series?'
-              : 'This cannot be undone.'}
+            {isGrantEvent
+              ? "This date comes from the Grants room. Remove it from the calendar? It won't come back."
+              : isRecurring
+                ? 'Delete just this event, or this one and all future events in the series?'
+                : 'This cannot be undone.'}
           </p>
           {error && <p className="text-xs text-priority-p1">{error}</p>}
           <div className="flex flex-col gap-2">
-            {isRecurring ? (
+            {isGrantEvent ? (
+              <button
+                onClick={() => handleDelete('single')}
+                disabled={deletingMode !== null}
+                className="w-full rounded-xl bg-priority-p1 py-2 text-sm font-medium text-white hover:bg-priority-p1/90"
+              >
+                {deletingMode === 'single' ? 'Removing…' : 'Remove from calendar'}
+              </button>
+            ) : isRecurring ? (
               <>
                 <button
                   onClick={() => handleDelete('single')}
@@ -508,6 +538,14 @@ export function OrgEventDetailPanel({ event, currentUserId, isAdmin, profiles, o
         >
           Notes
         </button>
+        {grantTarget && canOpenGrants && (
+          <button
+            onClick={() => { openInGrantsRoom(grantTarget); handleClose(); }}
+            className="w-full rounded-xl border border-sparrow-green dark:border-sparrow-dark-green py-2 text-sm font-medium text-sparrow-green dark:text-sparrow-dark-green hover:bg-sparrow-green/5"
+          >
+            Open in Grants room
+          </button>
+        )}
         {canEdit && (
           <div className="flex gap-2">
             <button onClick={enterEdit} className="flex-1 btn-ghost text-sm">

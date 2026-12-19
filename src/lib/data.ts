@@ -8,6 +8,7 @@ export interface TaskInput {
   title: string;
   notes: string | null;
   due_date: string | null;
+  plan_date?: string | null;
   department: Department;
   priority: Priority;
   assignee_id: string;
@@ -35,7 +36,25 @@ export async function fetchTasks(): Promise<TaskWithPeople[]> {
     .order('priority')
     .order('due_date');
   if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as TaskWithPeople[];
+  const rows = (data ?? []) as unknown as TaskWithPeople[];
+  // Before migration 0266 runs there is no plan_date column, and every task has one
+  // date. Read person-made, non-repeating open tasks the way 0266 will convert them
+  // (that date is a plan, not a deadline), so nobody sees a wall of LATE meanwhile.
+  if (rows.length > 0 && !('plan_date' in rows[0])) {
+    return rows.map((t) =>
+      t.source_system === null && t.recurrence_id === null && t.status !== 'done' && t.due_date
+        ? { ...t, plan_date: t.due_date, due_date: null }
+        : { ...t, plan_date: null },
+    );
+  }
+  return rows;
+}
+
+/** Pre-0266 fallback: one date column only, so keep the plan day in due_date. */
+function legacyDates<T extends { due_date?: string | null; plan_date?: string | null }>(x: T): Omit<T, 'plan_date'> {
+  const { plan_date, ...rest } = x;
+  if (plan_date !== undefined && !rest.due_date) return { ...rest, due_date: plan_date } as Omit<T, 'plan_date'>;
+  return rest;
 }
 
 export async function fetchComments(): Promise<TaskComment[]> {
@@ -49,8 +68,8 @@ export async function createTask(input: TaskInput, createdBy: string): Promise<v
   let { error } = await supabase.from('tasks').insert({ ...input, created_by: createdBy });
   if (error?.message.includes('schema cache')) {
     // New columns (label, label_color, recurrence_id) not yet migrated — retry without them.
-    const { label: _l, label_color: _lc, recurrence_id: _r, ...safe } = input;
-    ({ error } = await supabase.from('tasks').insert({ ...safe, created_by: createdBy }));
+    const { label: _l, label_color: _lc, recurrence_id: _r, ...rest } = input;
+    ({ error } = await supabase.from('tasks').insert({ ...legacyDates(rest), created_by: createdBy }));
   }
   if (error) throw new Error(error.message);
 }
@@ -58,8 +77,8 @@ export async function createTask(input: TaskInput, createdBy: string): Promise<v
 export async function updateTask(id: string, patch: Partial<TaskInput>): Promise<void> {
   let { error } = await supabase.from('tasks').update(patch).eq('id', id);
   if (error?.message.includes('schema cache')) {
-    const { label: _l, label_color: _lc, recurrence_id: _r, ...safe } = patch;
-    ({ error } = await supabase.from('tasks').update(safe).eq('id', id));
+    const { label: _l, label_color: _lc, recurrence_id: _r, ...rest } = patch;
+    ({ error } = await supabase.from('tasks').update(legacyDates(rest)).eq('id', id));
   }
   if (error) throw new Error(error.message);
 }
@@ -156,11 +175,26 @@ export async function acceptTask(id: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-export async function deferTask(id: string, dueDate: string): Promise<void> {
-  const { error } = await supabase
+/** Puts a task on a day ("Plan to work on it") and takes off its NEW badge.
+ * Before 0266 runs there is no plan_date column, so fall back to the old
+ * behaviour of moving the single date. */
+export async function deferTask(id: string, planDate: string | null): Promise<void> {
+  let { error } = await supabase
     .from('tasks')
-    .update({ triage_status: 'accepted', due_date: dueDate })
+    .update({ triage_status: 'accepted', plan_date: planDate })
     .eq('id', id);
+  if (error?.message.includes('plan_date')) {
+    ({ error } = await supabase.from('tasks').update({ triage_status: 'accepted', due_date: planDate }).eq('id', id));
+  }
+  if (error) throw new Error(error.message);
+}
+
+/** Moves only the plan day of a task (drag-and-drop, the carried-over picker). */
+export async function setPlanDate(id: string, planDate: string | null): Promise<void> {
+  let { error } = await supabase.from('tasks').update({ plan_date: planDate }).eq('id', id);
+  if (error?.message.includes('plan_date')) {
+    ({ error } = await supabase.from('tasks').update({ due_date: planDate }).eq('id', id));
+  }
   if (error) throw new Error(error.message);
 }
 

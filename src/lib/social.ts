@@ -63,6 +63,11 @@ export async function markRead(id: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+export async function markUnread(id: string): Promise<void> {
+  const { error } = await supabase.from('notifications').update({ read: false }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
 /** Marks all of the current user's unread notifications read (RLS scopes to them). */
 export async function markAllRead(): Promise<void> {
   const { error } = await supabase.from('notifications').update({ read: true }).eq('read', false);

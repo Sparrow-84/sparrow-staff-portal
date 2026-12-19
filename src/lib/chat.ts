@@ -49,6 +49,8 @@ export interface ChatPerson {
   id: string;
   full_name: string;
   department: string;
+  /** Google profile picture (profiles.photo_url); null → initials. */
+  photo_url?: string | null;
 }
 
 /** Display label for a conversation in the list / thread header. */
@@ -197,7 +199,7 @@ export async function fetchStaff(meId: string): Promise<ChatPerson[]> {
   // select('*') rather than naming hidden_from_lists so this works before migration 0191.
   return (data ?? [])
     .filter((p) => !(p as { hidden_from_lists?: boolean }).hidden_from_lists)
-    .map((p) => ({ id: p.id, full_name: p.full_name, department: p.department })) as ChatPerson[];
+    .map((p) => ({ id: p.id, full_name: p.full_name, department: p.department, photo_url: p.photo_url ?? null })) as ChatPerson[];
 }
 
 // ── Realtime ─────────────────────────────────────────────────────────

@@ -51,13 +51,83 @@ export interface DayGroup {
   items: TaskWithPeople[];
 }
 
+// ── Two dates per task (0266) ─────────────────────────────────────────
+// due_date  = a HARD deadline only. Turns red when it's today or past.
+// plan_date = "Plan to work on it": the day it shows under Planned for today.
+// With no plan_date, a task shows up on its deadline. With neither, it's Unscheduled.
+
+/** The day a task shows up in someone's list (plan first, else the deadline). */
+export function showDay(t: Pick<TaskWithPeople, 'plan_date' | 'due_date'>): string | null {
+  return t.plan_date ?? t.due_date ?? null;
+}
+
+/** Deadline is today or already passed. */
+export function isDeadlineNow(t: Pick<TaskWithPeople, 'due_date'>, today: string): boolean {
+  return !!t.due_date && t.due_date <= today;
+}
+
+export function isLate(t: Pick<TaskWithPeople, 'due_date'>, today: string): boolean {
+  return !!t.due_date && t.due_date < today;
+}
+
+/** A plan that slipped: planned for an earlier day, not done, and not (yet) a deadline problem. */
+export function carriedOverFrom(t: Pick<TaskWithPeople, 'plan_date' | 'due_date'>, today: string): string | null {
+  if (!t.plan_date || t.plan_date >= today) return null;
+  if (isDeadlineNow(t, today)) return null;
+  return t.plan_date;
+}
+
+/** NEW = sent by someone else (or the system) and not opened/scheduled yet. */
+export function isNewTask(t: Pick<TaskWithPeople, 'triage_status' | 'assignee_id'>, meId: string): boolean {
+  return t.triage_status === 'pending' && t.assignee_id === meId;
+}
+
+export function addDaysIso(iso: string, n: number): string {
+  const d = new Date(iso + 'T00:00:00');
+  d.setDate(d.getDate() + n);
+  return isoDate(d);
+}
+
+/** "Dec 15" */
+export function shortDate(iso: string): string {
+  return new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+/** "Tue, Dec 22" */
+export function dayDate(iso: string): string {
+  return new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+const byPriority = (a: TaskWithPeople, b: TaskWithPeople) => a.priority.localeCompare(b.priority);
+
+/** Home "My tasks — today": real deadlines, today's plan, and deadlines this week with no plan. */
+export function todaySections(tasks: TaskWithPeople[], today: string) {
+  const open = tasks.filter((t) => t.status !== 'done');
+  const deadlines = open
+    .filter((t) => isDeadlineNow(t, today))
+    .sort((a, b) => (a.due_date! === b.due_date! ? byPriority(a, b) : a.due_date!.localeCompare(b.due_date!)));
+  const planned = open
+    .filter((t) => !isDeadlineNow(t, today) && !!t.plan_date && t.plan_date <= today)
+    .sort(byPriority);
+  const weekOut = addDaysIso(today, 6);
+  const dueSoonUnplanned = open
+    .filter((t) => !!t.due_date && t.due_date > today && t.due_date <= weekOut && !t.plan_date)
+    .sort((a, b) => a.due_date!.localeCompare(b.due_date!));
+  return { deadlines, planned, dueSoonUnplanned };
+}
+
 /**
- * List view grouping: Overdue pinned first, then one section per remaining
- * day of the current week (today through Sunday), then anything further
- * out, then undated tasks. The day sections always render — even with zero
- * items — so every day is a valid drag-and-drop target for rescheduling.
+ * Tasks page list: Deadlines (today and late) pinned first, then one section per
+ * remaining day of this week (today through Sunday) by the day each task shows
+ * up, then Unscheduled. Anything for a later week stays off the list until its
+ * week arrives (it's on the calendar). Day sections always render so every day
+ * is a drag-and-drop target.
  */
-export function weekListGroups(tasks: TaskWithPeople[], today: string): DayGroup[] {
+export function weekListGroups(
+  tasks: TaskWithPeople[],
+  today: string,
+  isFlagged: (t: TaskWithPeople) => boolean = () => false,
+): DayGroup[] {
   const todayD = new Date(today + 'T00:00:00');
   const mondayOffset = (todayD.getDay() + 6) % 7; // days since Monday (0 = Monday)
   const weekStart = new Date(todayD);
@@ -66,26 +136,32 @@ export function weekListGroups(tasks: TaskWithPeople[], today: string): DayGroup
   weekEnd.setDate(weekEnd.getDate() + 6);
   const weekEndIso = isoDate(weekEnd);
 
-  const overdue: TaskWithPeople[] = [];
+  const deadlines: TaskWithPeople[] = [];
   const byDate = new Map<string, TaskWithPeople[]>();
-  const noDate: TaskWithPeople[] = [];
+  const unscheduled: TaskWithPeople[] = [];
 
   for (const t of tasks) {
-    if (!t.due_date) {
-      noDate.push(t);
-    } else if (t.due_date < today) {
-      overdue.push(t);
-    } else if (t.due_date <= weekEndIso) {
-      const list = byDate.get(t.due_date) ?? [];
-      list.push(t);
-      byDate.set(t.due_date, list);
+    if (isDeadlineNow(t, today)) {
+      deadlines.push(t);
+      continue;
     }
-    // Anything due after this week is left off the list entirely — it'll
-    // appear here once its day arrives. Still visible in Board/Calendar/Planner.
+    const day = showDay(t);
+    if (!day) {
+      unscheduled.push(t);
+    } else if (day <= weekEndIso) {
+      const key = day < today ? today : day; // carried-over plans sit in Today
+      const list = byDate.get(key) ?? [];
+      list.push(t);
+      byDate.set(key, list);
+    }
   }
 
+  deadlines.sort((a, b) => (a.due_date! === b.due_date! ? byPriority(a, b) : a.due_date!.localeCompare(b.due_date!)));
+  // New things (NEW badge or a new comment) go to the top of Unscheduled.
+  unscheduled.sort((a, b) => Number(isFlagged(b)) - Number(isFlagged(a)) || byPriority(a, b));
+
   const groups: DayGroup[] = [];
-  if (overdue.length > 0) groups.push({ key: 'overdue', label: 'Overdue', items: overdue });
+  if (deadlines.length > 0) groups.push({ key: 'deadlines', label: 'Deadlines — today and late', items: deadlines });
 
   for (const d = new Date(todayD); ; d.setDate(d.getDate() + 1)) {
     const iso = isoDate(d);
@@ -93,11 +169,11 @@ export function weekListGroups(tasks: TaskWithPeople[], today: string): DayGroup
     groups.push({
       key: iso,
       label: iso === today ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'long' }),
-      items: byDate.get(iso) ?? [],
+      items: (byDate.get(iso) ?? []).sort(byPriority),
     });
   }
 
-  if (noDate.length > 0) groups.push({ key: 'no_date', label: 'No date', items: noDate });
+  groups.push({ key: 'no_date', label: 'Unscheduled', items: unscheduled });
 
   return groups;
 }

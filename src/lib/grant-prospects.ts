@@ -66,6 +66,8 @@ export interface ProspectInput {
    * sending it before the column exists would fail the whole save. */
   award_range?: string | null;
   rolling?: boolean;
+  /** Only included once migration 0267 has run (same guard as award_range). */
+  revisit_on?: string | null;
   findings: string | null;
   decision_reasoning: string | null;
   action_steps: string | null;
@@ -131,7 +133,7 @@ export async function markProspectAwarded(
   return grantId;
 }
 
-/** Records a Decided — No outcome with a date and an Updates entry, in one call — the
+/** Records a Declined outcome (status 'decided_no', shown as "Not a fit") with a date and an Updates entry, in one call — the
  * Declined counterpart to markProspectAwarded (which has its own DB function since it
  * also creates a Grant; a decline is just a status + outcome_date change). */
 export async function markProspectDeclined(

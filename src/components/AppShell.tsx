@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { OPEN_CHAT_EVENT } from '@/lib/external-chat';
+import { OPEN_GRANT_EVENT } from '@/lib/grants';
 import { useAuth } from '@/auth/AuthContext';
 import { ChatProvider } from '@/chat/ChatContext';
 import { NotificationsProvider } from '@/chat/NotificationsContext';
@@ -40,6 +41,14 @@ export function AppShell() {
     const open = () => { setFormsLibraryOpenCount((n) => n + 1); setView('documents'); };
     window.addEventListener(OPEN_FORMS_LIBRARY_EVENT, open);
     return () => window.removeEventListener(OPEN_FORMS_LIBRARY_EVENT, open);
+  }, []);
+
+  // "Open in Grants room" on a grant date in the calendar jumps to Operations (which then
+  // opens its Grants tab and the record — see openInGrantsRoom in lib/grants.ts).
+  useEffect(() => {
+    const open = () => setView('operations');
+    window.addEventListener(OPEN_GRANT_EVENT, open);
+    return () => window.removeEventListener(OPEN_GRANT_EVENT, open);
   }, []);
 
   // "Message" buttons elsewhere (e.g. a volunteer's record) open the Messages panel on that chat.

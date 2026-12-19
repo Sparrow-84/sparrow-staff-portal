@@ -4,6 +4,7 @@ import { fetchTeamProfiles, fetchCurrentEvents, getAvailability, normalizeSchedu
 import { departmentLabel } from '@/lib/types';
 import type { Profile } from '@/lib/types';
 import { assignAvatarColors } from '@/lib/avatarColors';
+import { Avatar } from '@/components/Avatar';
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -57,9 +58,12 @@ function StaffCard({
   return (
     <div className={`flex gap-4 rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card ${isMe ? 'ring-1 ring-sparrow-green/30' : ''}`}>
       {/* Avatar */}
-      <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white ${color}`}>
-        {initials(staff.full_name)}
-      </div>
+      <Avatar
+        name={staff.full_name}
+        photoUrl={staff.photo_url}
+        fallback={initials(staff.full_name)}
+        className={`h-12 w-12 text-sm font-bold text-white ${color}`}
+      />
 
       {/* Content */}
       <div className="min-w-0 flex-1">

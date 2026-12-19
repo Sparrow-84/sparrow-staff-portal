@@ -8,7 +8,8 @@ import { acceptTask, deferTask, INV_REMINDER_LOCKED_MSG, isLockedInvReminder, pu
 import { markAllRead, markRead } from '@/lib/social';
 import { addQuickWinNote, QUICK_WIN_EMOJI } from '@/lib/quickwins';
 import { expandEvents, KIND_LABEL, getLayerPill } from '@/lib/calendar';
-import { bucketFor, dueLabel, isoDate, PRIORITY_META, TIER_META, tierForPriority } from '@/lib/tasks';
+import { carriedOverFrom, dayDate, isLate, isNewTask, isoDate, PRIORITY_META, shortDate, TIER_META, tierForPriority, todaySections } from '@/lib/tasks';
+import { CarriedOverChip, DeadlineText, DueTodayBadge, FlagIcon, LateBadge, NewBadge, tasksWithNewComments } from '../tasks/TaskBadges';
 
 /** Everything a widget might need — passed whole so each widget reads what it uses. */
 export interface WidgetContext {
@@ -80,6 +81,9 @@ function addDays(today: string, n: number): string {
 }
 
 // ── My tasks — today ──────────────────────────────────────────────────
+// Two sections: real deadlines (today or late, in red) and what you planned
+// for today. Plans you didn't get to roll forward with a "Carried over" tag.
+// Click a task to open it (and change its day there).
 function TodayTasksWidget({ ctx }: { ctx: WidgetContext }) {
   const [fading, setFading] = useState<Set<string>>(new Set());
   const pendingTimeouts = useRef<Map<string, number>>(new Map());
@@ -90,15 +94,9 @@ function TodayTasksWidget({ ctx }: { ctx: WidgetContext }) {
     };
   }, []);
 
-  const mine = ctx.tasks.filter(
-    (t) => t.assignee_id === ctx.me.id && t.triage_status === 'accepted' && t.status !== 'done',
-  );
-  const due = mine
-    .filter((t) => {
-      const b = bucketFor(t.due_date, false, ctx.today);
-      return b === 'overdue' || b === 'today';
-    })
-    .sort((a, b) => a.priority.localeCompare(b.priority));
+  const mine = ctx.tasks.filter((t) => t.assignee_id === ctx.me.id && t.status !== 'done');
+  const { deadlines, planned, dueSoonUnplanned } = todaySections(mine, ctx.today);
+  const newCommentIds = tasksWithNewComments(ctx.notifications);
 
   function complete(t: TaskWithPeople) {
     if (isLockedInvReminder(t)) {
@@ -121,7 +119,12 @@ function TodayTasksWidget({ ctx }: { ctx: WidgetContext }) {
     });
   }
 
-  if (due.length === 0) {
+  async function plan(id: string, day: string | null) {
+    await deferTask(id, day);
+    ctx.onChanged();
+  }
+
+  if (deadlines.length === 0 && planned.length === 0 && dueSoonUnplanned.length === 0) {
     return (
       <div className="py-3 text-center">
         <p className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">You've done all of today's tasks! 🎉</p>
@@ -132,34 +135,89 @@ function TodayTasksWidget({ ctx }: { ctx: WidgetContext }) {
     );
   }
 
+  function row(t: TaskWithPeople, kind: 'deadline' | 'planned') {
+    const meta = PRIORITY_META[t.priority];
+    const isFading = fading.has(t.id);
+    const late = isLate(t, ctx.today);
+    const carried = kind === 'planned' ? carriedOverFrom(t, ctx.today) : null;
+    return (
+      <li
+        key={t.id}
+        onClick={() => ctx.onOpenTask(t)}
+        className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 transition ${
+          kind === 'deadline'
+            ? 'bg-red-50 dark:bg-red-500/10 hover:bg-red-100/70 dark:hover:bg-red-500/20'
+            : 'hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2'
+        } ${isFading ? 'line-through opacity-50' : ''}`}
+      >
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            complete(t);
+          }}
+          aria-label="Complete task"
+          className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 bg-white dark:bg-sparrow-dark-surface transition hover:bg-sparrow-sage dark:hover:bg-sparrow-green/15 ${meta.text.replace('text-', 'border-')}`}
+        >
+          {isFading && <span className="h-2.5 w-2.5 rounded-full bg-sparrow-green" />}
+        </button>
+        {isNewTask(t, ctx.me.id) && <NewBadge />}
+        {kind === 'deadline' && (late ? <LateBadge /> : <DueTodayBadge />)}
+        <span className="min-w-0 flex-1 truncate text-sm text-sparrow-ink dark:text-sparrow-dark-ink">{t.title}</span>
+        {newCommentIds.has(t.id) && <span title="New comment" aria-label="New comment">💬</span>}
+        {kind === 'deadline' && late && t.due_date && (
+          <span className="shrink-0 text-xs font-medium text-priority-p1">was due {shortDate(t.due_date)}</span>
+        )}
+        {kind === 'planned' && t.due_date && <DeadlineText due={t.due_date} />}
+        {carried && (
+          <span onClick={(e) => e.stopPropagation()}>
+            <CarriedOverChip task={t} from={carried} today={ctx.today} allTasks={mine} onMove={(id, d) => void plan(id, d)} />
+          </span>
+        )}
+      </li>
+    );
+  }
+
   return (
-    <ul className="space-y-1">
-      {due.map((t) => {
-        const meta = PRIORITY_META[t.priority];
-        const isFading = fading.has(t.id);
-        return (
-          <li key={t.id} className="flex items-center gap-2">
-            <button
-              onClick={() => ctx.onOpenTask(t)}
-              className={`flex flex-1 items-center gap-2 rounded-lg px-2 py-1 text-left transition hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2 ${
-                isFading ? 'text-sparrow-gray dark:text-sparrow-dark-gray line-through opacity-50' : ''
-              }`}
-            >
-              <span className={`h-2 w-2 shrink-0 rounded-full ${meta.dot}`} aria-hidden />
-              <span className="flex-1 text-sm text-sparrow-ink dark:text-sparrow-dark-ink">{t.title}</span>
-              <span className="shrink-0 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{dueLabel(t.due_date, ctx.today)}</span>
-            </button>
-            <button
-              onClick={() => complete(t)}
-              aria-label="Complete task"
-              className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-sparrow-rule dark:border-sparrow-dark-border transition hover:border-sparrow-green dark:hover:border-sparrow-dark-green hover:bg-sparrow-sage dark:hover:bg-sparrow-green/15"
-            >
-              {isFading && <span className="h-2.5 w-2.5 rounded-full bg-sparrow-green" />}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="space-y-4">
+      {deadlines.length > 0 && (
+        <div>
+          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-priority-p1">
+            <FlagIcon /> Deadlines — due today or late
+          </p>
+          <ul className="space-y-1">{deadlines.map((t) => row(t, 'deadline'))}</ul>
+        </div>
+      )}
+      {planned.length > 0 && (
+        <div>
+          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-sparrow-green dark:text-sparrow-dark-green">
+            Planned for today
+          </p>
+          <ul className="space-y-1">{planned.map((t) => row(t, 'planned'))}</ul>
+        </div>
+      )}
+      {dueSoonUnplanned.length > 0 && (
+        <div className="rounded-lg bg-sparrow-mist dark:bg-sparrow-dark-surface2 px-3 py-2">
+          <p className="mb-1 text-xs font-semibold text-sparrow-gray dark:text-sparrow-dark-gray">Due this week, not planned for a day yet</p>
+          <ul className="space-y-1">
+            {dueSoonUnplanned.map((t) => (
+              <li key={t.id} className="flex flex-wrap items-center gap-2">
+                {isNewTask(t, ctx.me.id) && <NewBadge />}
+                <button onClick={() => ctx.onOpenTask(t)} className="min-w-0 flex-1 truncate text-left text-sm text-sparrow-ink dark:text-sparrow-dark-ink hover:underline">
+                  {t.title}
+                </button>
+                <span className="shrink-0 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Due {dayDate(t.due_date!)}</span>
+                <button onClick={() => void plan(t.id, ctx.today)} className="rounded-md bg-sparrow-green px-2 py-1 text-xs font-medium text-white hover:bg-sparrow-green-dark">
+                  Plan for today
+                </button>
+                <button onClick={() => ctx.onOpenTask(t)} className="rounded-md border border-sparrow-rule dark:border-sparrow-dark-border px-2 py-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray hover:text-sparrow-ink dark:hover:text-sparrow-dark-ink">
+                  Pick a day
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -189,13 +247,9 @@ function TriageWidget({ ctx }: { ctx: WidgetContext }) {
   const pending = ctx.tasks.filter(
     (t) => t.assignee_id === ctx.me.id && t.triage_status === 'pending' && t.status !== 'done',
   );
-  const unscheduled = ctx.tasks.filter(
-    (t) =>
-      t.assignee_id === ctx.me.id &&
-      t.triage_status === 'accepted' &&
-      !t.due_date &&
-      t.status !== 'done',
-  );
+  // Unscheduled tasks now live at the bottom of the Tasks page, so this widget
+  // only holds what's new from other people or the system.
+  const unscheduled: TaskWithPeople[] = [];
 
   const [pushBackTarget, setPushBackTarget] = useState<TaskWithPeople | null>(null);
   const [pushBackNote, setPushBackNote] = useState('');
@@ -248,7 +302,7 @@ function TriageWidget({ ctx }: { ctx: WidgetContext }) {
               <li key={t.id} className="rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border px-3 py-2">
                 <p className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">{t.title}</p>
                 <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-                  Assigned by {t.creator?.full_name ?? 'the system'}
+                  From {t.creator?.full_name ?? 'the system'}{t.due_date ? ` · Due ${shortDate(t.due_date)}` : ''}
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
                   <button onClick={() => void defer(t.id, 0)} className="rounded-md bg-sparrow-green px-2 py-1 font-medium text-white hover:bg-sparrow-green-dark">
@@ -268,7 +322,7 @@ function TriageWidget({ ctx }: { ctx: WidgetContext }) {
                       onClick={() => { setPushBackTarget(t); setPushBackNote(''); }}
                       className="rounded-md border border-sparrow-rule dark:border-sparrow-dark-border px-2 py-1 text-sparrow-gray dark:text-sparrow-dark-gray hover:text-sparrow-ink dark:hover:text-sparrow-dark-ink"
                     >
-                      Push back
+                      Send back
                     </button>
                   )}
                 </div>
@@ -308,15 +362,15 @@ function TriageWidget({ ctx }: { ctx: WidgetContext }) {
     {pushBackTarget && (
       <div className="fixed inset-0 z-50 grid place-items-center bg-sparrow-ink/30 p-4">
         <div className="w-full max-w-sm rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-5 shadow-card">
-          <h3 className="font-serif text-base font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">Push back "{pushBackTarget.title}"</h3>
+          <h3 className="font-serif text-base font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">Send back "{pushBackTarget.title}"</h3>
           <p className="mt-1 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">
-            Let {pushBackTarget.creator?.full_name ?? 'the assigner'} know why — it's added as a comment on the task.
+            It goes back to {pushBackTarget.creator?.full_name ?? 'the person who sent it'} with your note as a comment.
           </p>
           <textarea
             autoFocus
             className="field-input mt-3 resize-none"
             rows={3}
-            placeholder="Why is this being pushed back?"
+            placeholder="e.g. This falls to Resident Services. Can you send it their way?"
             value={pushBackNote}
             onChange={(e) => setPushBackNote(e.target.value)}
           />
@@ -333,7 +387,7 @@ function TriageWidget({ ctx }: { ctx: WidgetContext }) {
               disabled={pushBackBusy}
               className="btn-primary text-sm"
             >
-              {pushBackBusy ? 'Sending…' : 'Push back'}
+              {pushBackBusy ? 'Sending…' : 'Send back'}
             </button>
           </div>
         </div>
@@ -361,10 +415,12 @@ function describe(n: AppNotification): string {
   return `${who} commented on a task`;
 }
 
+const HIDDEN_TASK_NOTICES = new Set(['assigned', 'edited', 'pushed_back']);
+
 function NotificationsWidget({ ctx }: { ctx: WidgetContext }) {
-  // Only show unread comments/mentions — assigned notifications live in Incoming Tasks
+  // Tasks no longer send 'assigned'/'edited'/'pushed_back' notices (0266); hide old ones.
   const displayItems = ctx.notifications
-    .filter((n) => !n.read && n.type !== 'assigned')
+    .filter((n) => !n.read && !HIDDEN_TASK_NOTICES.has(n.type))
     .slice(0, 6);
 
   async function open(n: AppNotification) {
@@ -556,8 +612,8 @@ function TeamPulseWidget({ ctx }: { ctx: WidgetContext }) {
   if (ctx.reports.length === 0) return <Empty>No direct reports.</Empty>;
 
   const stat = (id: string) => {
-    const theirs = ctx.tasks.filter((t) => t.assignee_id === id && t.status !== 'done' && t.triage_status === 'accepted');
-    const overdue = theirs.filter((t) => bucketFor(t.due_date, false, ctx.today) === 'overdue').length;
+    const theirs = ctx.tasks.filter((t) => t.assignee_id === id && t.status !== 'done');
+    const overdue = theirs.filter((t) => isLate(t, ctx.today)).length;
     return { open: theirs.length, overdue };
   };
 
@@ -742,14 +798,13 @@ function MyWeekWidget({ ctx }: { ctx: WidgetContext }) {
     new Date(weekEnd + 'T23:59:59'),
   );
 
+  // Week view rule: a deadline in this week shows on its deadline day; otherwise a
+  // task shows on the day it's planned for. (No double entries.)
+  const inWeek = (d: string | null | undefined) => !!d && d >= weekStart && d <= weekEnd;
+  const weekDay = (t: TaskWithPeople): string | null =>
+    inWeek(t.due_date) ? t.due_date! : inWeek(t.plan_date) ? t.plan_date! : null;
   const myTasks = ctx.tasks.filter(
-    (t) =>
-      t.assignee_id === ctx.me.id &&
-      t.triage_status === 'accepted' &&
-      t.status !== 'done' &&
-      t.due_date &&
-      t.due_date >= weekStart &&
-      t.due_date <= weekEnd,
+    (t) => t.assignee_id === ctx.me.id && t.status !== 'done' && weekDay(t) !== null,
   );
 
   const weekSunday = new Date(weekStart + 'T12:00:00');
@@ -783,7 +838,7 @@ function MyWeekWidget({ ctx }: { ctx: WidgetContext }) {
       <div className="flex gap-1 overflow-x-auto pb-1">
         {days.map(({ date, weekday, dayNum, isToday, isPast }) => {
           const dayEvents = weekEvents.filter((o) => isoDate(o.occursAt) === date);
-          const dayTasks = myTasks.filter((t) => t.due_date === date);
+          const dayTasks = myTasks.filter((t) => weekDay(t) === date);
 
           if (isPast && !isToday) {
             const hasContent = dayEvents.length > 0 || dayTasks.length > 0;
@@ -868,7 +923,7 @@ function MyWeekWidget({ ctx }: { ctx: WidgetContext }) {
         <DayDetailPopup
           date={dayPopup}
           events={weekEvents.filter((o) => isoDate(o.occursAt) === dayPopup)}
-          tasks={myTasks.filter((t) => t.due_date === dayPopup)}
+          tasks={myTasks.filter((t) => weekDay(t) === dayPopup)}
           notedEventIds={ctx.notedEventIds}
           onClose={() => setDayPopup(null)}
           onNavigateToTask={(id) => {
