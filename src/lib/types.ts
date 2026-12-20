@@ -83,6 +83,12 @@ export interface Task {
   due_date: string | null;
   /** "Plan to work on it" — the day it shows under Planned for today. Added in 0266; undefined until that runs. */
   plan_date?: string | null;
+  /** Meeting notes → tasks (0270): links back to the notes the task came from. */
+  origin_key?: string | null;
+  origin_kind?: string | null;
+  origin_id?: string | null;
+  origin_label?: string | null;
+  origin_private?: boolean;
   department: Department;
   priority: Priority;
   status: TaskStatus;

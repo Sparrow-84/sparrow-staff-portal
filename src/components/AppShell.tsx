@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { OPEN_CHAT_EVENT } from '@/lib/external-chat';
 import { OPEN_GRANT_EVENT } from '@/lib/grants';
+import { OPEN_NOTES_EVENT, takePendingNotesRequest, type OpenNotesRequest } from '@/lib/noteTasks';
+import { supabase } from '@/lib/supabase';
+import type { CalendarEvent } from '@/lib/calendar';
+import { MeetingNotesView } from './calendar/MeetingNotesView';
 import { useAuth } from '@/auth/AuthContext';
 import { ChatProvider } from '@/chat/ChatContext';
 import { NotificationsProvider } from '@/chat/NotificationsContext';
@@ -49,6 +53,25 @@ export function AppShell() {
     const open = () => setView('operations');
     window.addEventListener(OPEN_GRANT_EVENT, open);
     return () => window.removeEventListener(OPEN_GRANT_EVENT, open);
+  }, []);
+
+  // A task's "Open notes": meeting notes open right here on top of whatever screen
+  // you're on; a Notepad note switches to the Notes page (which opens it).
+  const [openMeeting, setOpenMeeting] = useState<{ event: CalendarEvent; key: string | null } | null>(null);
+  useEffect(() => {
+    async function onOpen(e: Event) {
+      const req = (e as CustomEvent<OpenNotesRequest>).detail;
+      if (!req) return;
+      if (req.kind === 'notepad') {
+        setView('notes');
+        return;
+      }
+      takePendingNotesRequest('meeting');
+      const { data } = await supabase.from('calendar_events').select('*').eq('id', req.id).maybeSingle();
+      if (data) setOpenMeeting({ event: data as CalendarEvent, key: req.key ?? null });
+    }
+    window.addEventListener(OPEN_NOTES_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_NOTES_EVENT, onOpen);
   }, []);
 
   // "Message" buttons elsewhere (e.g. a volunteer's record) open the Messages panel on that chat.
@@ -136,6 +159,14 @@ export function AppShell() {
         </div>
         <ValuesFooter />
         <ChatPanel open={chatPanelOpen} onClose={() => setChatPanelOpen(false)} />
+        {openMeeting && profile && (
+          <MeetingNotesView
+            event={openMeeting.event}
+            userId={profile.id}
+            highlightKey={openMeeting.key}
+            onClose={() => setOpenMeeting(null)}
+          />
+        )}
       </div>
       </NotificationsProvider>
     </ChatProvider>

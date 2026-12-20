@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { MeetingNotesView } from '@/components/calendar/MeetingNotesView';
 import { OrphanedNoteView } from '@/components/calendar/OrphanedNoteView';
@@ -19,6 +19,9 @@ import { LABEL_COLORS } from '@/components/LabelPill';
 import { RichTextEditor } from '@/components/stories/RichTextEditor';
 import { RichTextView } from '@/components/lcp/RichText';
 import { NotepadLabelPicker } from '@/components/notes/NotepadLabelPicker';
+import { NoteTaskCapture } from '@/components/notes/NoteTaskCapture';
+import { useNoteTasks } from '@/components/notes/useNoteTasks';
+import { NOTE_TASK_HREF_PREFIX, OPEN_NOTES_EVENT, takePendingNotesRequest, type OpenNotesRequest } from '@/lib/noteTasks';
 
 function notepadLabelPillClass(color: string): string {
   return LABEL_COLORS.find((c) => c.id === color)?.pill ?? 'bg-slate-100 dark:bg-slate-500/15 text-slate-600 dark:text-slate-300';
@@ -643,7 +646,7 @@ function IdeasTab({ userId }: { userId: string }) {
   );
 }
 
-function NotepadTab({ userId }: { userId: string }) {
+function NotepadTab({ userId, openRequest }: { userId: string; openRequest?: OpenNotesRequest | null }) {
   const [entries, setEntries] = useState<NotepadEntry[]>([]);
   const [labels, setLabels] = useState<NotepadLabel[]>([]);
   const [loading, setLoading] = useState(true);
@@ -664,6 +667,15 @@ function NotepadTab({ userId }: { userId: string }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editBody, setEditBody] = useState('');
+  // Notes → tasks while editing a note (Tasks from this note tray). Tags in any
+  // note (edit or read view) open their task.
+  const notepadListRef = useRef<HTMLDivElement>(null);
+  const noteTasks = useNoteTasks({
+    kind: 'notepad',
+    originId: editingId,
+    originLabel: `Note: ${editTitle.trim() || 'Untitled'}`,
+    trayTitle: 'Tasks from this note',
+  });
   const [editLabelId, setEditLabelId] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -740,8 +752,35 @@ function NotepadTab({ userId }: { userId: string }) {
     }
   }
 
+  // Opened from a task's "Open notes": open that note for editing and flash its tag.
+  const handledOpen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!openRequest || loading || handledOpen.current === openRequest.id + (openRequest.key ?? '')) return;
+    const entry = entries.find((e) => e.id === openRequest.id);
+    if (!entry) return;
+    handledOpen.current = openRequest.id + (openRequest.key ?? '');
+    startEdit(entry);
+    if (openRequest.key) {
+      window.setTimeout(() => {
+        const a = document.querySelector(`a[href="${NOTE_TASK_HREF_PREFIX}${openRequest.key}"]`);
+        if (a) {
+          a.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          a.classList.add('notetask-flash');
+        }
+      }, 400);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest, loading, entries]);
+
   return (
-    <div>
+    <div ref={notepadListRef}>
+      <NoteTaskCapture
+        containerRef={notepadListRef}
+        canCapture={!!editingId && noteTasks.available}
+        onCapture={noteTasks.captureFor('notepad')}
+        onTagClick={(k) => void noteTasks.onTagClick(k)}
+      />
+      {noteTasks.panel}
       <div className="mb-4 flex flex-wrap gap-1.5">
         <button
           onClick={() => setLabelFilter('all')}
@@ -808,6 +847,12 @@ function NotepadTab({ userId }: { userId: string }) {
                   autoFocus
                 />
                 <RichTextEditor value={editBody} onChange={setEditBody} className="min-h-[5rem]" />
+                {noteTasks.available && (
+                  <p className="text-[11px] text-sparrow-gray dark:text-sparrow-dark-gray">
+                    Tip: highlight a line and click + Task, or type /task at the end of a line. Save the note to keep its ✓ Task tags.
+                  </p>
+                )}
+                {noteTasks.drafts.length > 0 && <div className="-mx-2 overflow-hidden rounded-lg">{noteTasks.tray}</div>}
                 <div className="flex items-center justify-between gap-3 border-t border-dashed border-sparrow-rule dark:border-sparrow-dark-border pt-2">
                   <div className="w-44">
                     <NotepadLabelPicker value={editLabelId} labels={labels} currentUserId={userId} onChange={setEditLabelId} onLabelsChanged={loadLabels} />
@@ -876,7 +921,19 @@ function NotepadTab({ userId }: { userId: string }) {
 
 export function NotesView() {
   const { profile } = useAuth();
-  const [tab, setTab] = useState<Tab>('calendar');
+  const [notesRequest, setNotesRequest] = useState<OpenNotesRequest | null>(() => takePendingNotesRequest('notepad'));
+  const [tab, setTab] = useState<Tab>(() => (notesRequest ? 'notepad' : 'calendar'));
+  useEffect(() => {
+    function onOpen(e: Event) {
+      const req = (e as CustomEvent<OpenNotesRequest>).detail;
+      if (req?.kind !== 'notepad') return;
+      takePendingNotesRequest('notepad');
+      setNotesRequest({ ...req });
+      setTab('notepad');
+    }
+    window.addEventListener(OPEN_NOTES_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_NOTES_EVENT, onOpen);
+  }, []);
   const [calSubTab, setCalSubTab] = useState<CalSubTab>('mine');
   const [myNotes, setMyNotes] = useState<MyNoteEntry[]>([]);
   const [sharedNotes, setSharedNotes] = useState<SharedNoteEntry[]>([]);
@@ -1007,7 +1064,7 @@ export function NotesView() {
       )}
 
       {tab === 'ideas' && <IdeasTab userId={profile.id} />}
-      {tab === 'notepad' && <NotepadTab userId={profile.id} />}
+      {tab === 'notepad' && <NotepadTab userId={profile.id} openRequest={notesRequest} />}
 
       {openRow?.event && (
         <MeetingNotesView event={openRow.event} userId={profile.id} onClose={() => setOpenRow(null)} />

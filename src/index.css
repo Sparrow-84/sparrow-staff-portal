@@ -167,3 +167,36 @@
     @apply absolute -top-4 left-0 select-none whitespace-nowrap rounded rounded-bl-none px-1.5 py-0.5 text-[10px] font-semibold text-white;
   }
 }
+
+/* Meeting notes → tasks: the "✓ Task" tag a captured line gets (links to its task). */
+a[href^="#notetask-"] {
+  display: inline-block;
+  margin-left: 0.25rem;
+  border-radius: 9999px;
+  background: #e8f2ec;
+  padding: 0 0.5rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.35rem;
+  color: #1e4d30;
+  text-decoration: none;
+  cursor: pointer;
+  vertical-align: baseline;
+}
+a[href^="#notetask-"]:hover {
+  background: #cfe3d6;
+}
+.dark a[href^="#notetask-"] {
+  background: rgba(62, 142, 92, 0.2);
+  color: #a2b5ac;
+}
+@keyframes notetask-flash {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(240, 165, 0, 0); }
+  30% { box-shadow: 0 0 0 4px rgba(240, 165, 0, 0.6); }
+}
+.notetask-flash {
+  animation: notetask-flash 1.6s ease-in-out 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .notetask-flash { animation: none; outline: 3px solid #f0a500; }
+}

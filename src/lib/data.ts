@@ -16,6 +16,12 @@ export interface TaskInput {
   label?: string | null;
   label_color?: string | null;
   recurrence_id?: string | null;
+  // Where a task came from (0270, meeting notes → tasks).
+  origin_key?: string | null;
+  origin_kind?: string | null;
+  origin_id?: string | null;
+  origin_label?: string | null;
+  origin_private?: boolean;
 }
 
 // ── Reads (RLS filters rows to what the signed-in user may see) ──────
@@ -68,7 +74,7 @@ export async function createTask(input: TaskInput, createdBy: string): Promise<v
   let { error } = await supabase.from('tasks').insert({ ...input, created_by: createdBy });
   if (error?.message.includes('schema cache')) {
     // New columns (label, label_color, recurrence_id) not yet migrated — retry without them.
-    const { label: _l, label_color: _lc, recurrence_id: _r, ...rest } = input;
+    const { label: _l, label_color: _lc, recurrence_id: _r, origin_key: _ok, origin_kind: _okd, origin_id: _oi, origin_label: _ol, origin_private: _op, ...rest } = input;
     ({ error } = await supabase.from('tasks').insert({ ...legacyDates(rest), created_by: createdBy }));
   }
   if (error) throw new Error(error.message);

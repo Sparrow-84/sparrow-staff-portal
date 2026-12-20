@@ -34,6 +34,7 @@ import { markRead } from '@/lib/social';
 import { departmentLabel } from '@/lib/types';
 import { dayDate, isLate } from '@/lib/tasks';
 import { FlagIcon, NewBadge, openDatePicker } from '@/components/tasks/TaskBadges';
+import { openNotesFromTask, type OriginKind } from '@/lib/noteTasks';
 
 const SYSTEM_LABELS: Record<string, string> = {
   lcp: 'the LifeChange room',
@@ -530,6 +531,25 @@ export function TaskPanel({ open, task, profiles, currentUser, comments, today, 
             <p className="text-sm text-sparrow-gray dark:text-sparrow-dark-gray">
               You assigned this to {task.assignee?.full_name ?? 'someone else'} — they'll be notified if you edit it.
             </p>
+          </div>
+        )}
+
+        {task?.origin_label && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-mist/60 dark:bg-sparrow-dark-surface2 px-5 py-2 text-sm">
+            <span className="text-sparrow-gray dark:text-sparrow-dark-gray">From:</span>
+            <span className="text-sparrow-ink dark:text-sparrow-dark-ink">{task.origin_label}</span>
+            {task.origin_id && (task.origin_kind === 'meeting' || task.origin_kind === 'notepad') && (!task.origin_private || task.created_by === currentUser.id) && (
+              <button
+                type="button"
+                onClick={() => {
+                  openNotesFromTask({ kind: task.origin_kind as OriginKind, id: task.origin_id!, key: task.origin_key ?? null });
+                  onClose();
+                }}
+                className="font-medium text-sparrow-green underline hover:no-underline dark:text-sparrow-dark-green"
+              >
+                Open notes
+              </button>
+            )}
           </div>
         )}
 

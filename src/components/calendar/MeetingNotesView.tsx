@@ -6,6 +6,9 @@ import type { SaveStatus, SharedNotesHandle } from './SharedNotesEditor';
 import { SharedNotesVersionHistory } from './SharedNotesVersionHistory';
 import { fetchPrivateNoteVersions, markPrivateNoteRestore, type PrivateNoteField } from '@/lib/privateNotesVersions';
 import type { SharedNoteVersion } from '@/lib/sharedNotesVersions';
+import { NoteTaskCapture } from '@/components/notes/NoteTaskCapture';
+import { useNoteTasks } from '@/components/notes/useNoteTasks';
+import { meetingOriginLabel, NOTE_TASK_HREF_PREFIX } from '@/lib/noteTasks';
 
 const FIELD_LABEL: Record<PrivateNoteField, string> = { prep: 'Prep Notes', live: 'Live Notes' };
 
@@ -41,9 +44,11 @@ interface Props {
   event: CalendarEvent;
   userId: string;
   onClose: () => void;
+  /** Opened from a task's "Open notes": scroll to and flash that line's "✓ Task" tag. */
+  highlightKey?: string | null;
 }
 
-export function MeetingNotesView({ event, userId, onClose }: Props) {
+export function MeetingNotesView({ event, userId, onClose, highlightKey = null }: Props) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Fetched content held in state — handed to RichTextField as its
@@ -67,6 +72,32 @@ export function MeetingNotesView({ event, userId, onClose }: Props) {
   const loadLiveVersions = useCallback(() => fetchPrivateNoteVersions(event.id, userId, 'live'), [event.id, userId]);
 
   const sharedEditorRef = useRef<SharedNotesHandle>(null);
+
+  // Meeting notes → tasks: a "+ Task" button / "/task" in each notes column,
+  // the "Tasks from this meeting" tray, and "✓ Task" tags that open the task.
+  const prepBoxRef = useRef<HTMLDivElement>(null);
+  const liveBoxRef = useRef<HTMLDivElement>(null);
+  const sharedBoxRef = useRef<HTMLDivElement>(null);
+  const noteTasks = useNoteTasks({
+    kind: 'meeting',
+    originId: event.id,
+    originLabel: meetingOriginLabel(event.title, event.starts_at),
+  });
+  const [confirmLeaveTasks, setConfirmLeaveTasks] = useState(false);
+  const [addingOnClose, setAddingOnClose] = useState(false);
+
+  // Opened from a task: bring its line into view and flash the tag.
+  useEffect(() => {
+    if (!highlightKey || loading) return;
+    const t = window.setTimeout(() => {
+      const a = document.querySelector(`a[href="${NOTE_TASK_HREF_PREFIX}${highlightKey}"]`);
+      if (a) {
+        a.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        a.classList.add('notetask-flash');
+      }
+    }, 700);
+    return () => window.clearTimeout(t);
+  }, [highlightKey, loading]);
 
   const latestPrep = useRef('');
   const latestLive = useRef('');
@@ -308,7 +339,7 @@ export function MeetingNotesView({ event, userId, onClose }: Props) {
           {!closing && displayStatus === 'saved' && <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Saved</span>}
           {!closing && displayStatus === 'error' && <span className="text-xs text-priority-p1">Error saving</span>}
           <button
-            onClick={() => void flushAndClose()}
+            onClick={() => (noteTasks.drafts.length > 0 ? setConfirmLeaveTasks(true) : void flushAndClose())}
             disabled={closing}
             className="rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border px-4 py-2 text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink hover:bg-sparrow-mist dark:hover:bg-sparrow-dark-surface2 disabled:opacity-60"
           >
@@ -395,7 +426,7 @@ export function MeetingNotesView({ event, userId, onClose }: Props) {
               Version history
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto bg-amber-50/20 p-4 dark:bg-amber-500/10">
+          <div ref={prepBoxRef} className="flex-1 overflow-y-auto bg-amber-50/20 p-4 dark:bg-amber-500/10">
             <RichTextField
               key={`prep-${fieldKeys.prep}`}
               initialValue={initialContent.prep}
@@ -421,7 +452,7 @@ export function MeetingNotesView({ event, userId, onClose }: Props) {
               Version history
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto bg-green-50/20 p-4 dark:bg-green-500/10">
+          <div ref={liveBoxRef} className="flex-1 overflow-y-auto bg-green-50/20 p-4 dark:bg-green-500/10">
             <RichTextField
               key={`live-${fieldKeys.live}`}
               initialValue={initialContent.live}
@@ -434,6 +465,7 @@ export function MeetingNotesView({ event, userId, onClose }: Props) {
         </div>
 
         {/* Shared Notes — live collaborative, unlike Prep/Live above */}
+        <div ref={sharedBoxRef} className="flex min-w-0 flex-1 flex-col">
         <Suspense fallback={<div className="flex flex-1 items-center justify-center"><p className="text-sm text-sparrow-gray dark:text-sparrow-dark-gray">Loading…</p></div>}>
           <SharedNotesEditor
             ref={sharedEditorRef}
@@ -444,7 +476,54 @@ export function MeetingNotesView({ event, userId, onClose }: Props) {
             eventSubtitle={`${dateLabel} · ${timeLabel}`}
           />
         </Suspense>
+        </div>
       </div>
+
+      {noteTasks.available && (
+        <>
+          <NoteTaskCapture containerRef={prepBoxRef} onCapture={noteTasks.captureFor('prep')} onTagClick={(k) => void noteTasks.onTagClick(k)} />
+          <NoteTaskCapture containerRef={liveBoxRef} onCapture={noteTasks.captureFor('live')} onTagClick={(k) => void noteTasks.onTagClick(k)} />
+          <NoteTaskCapture containerRef={sharedBoxRef} onCapture={noteTasks.captureFor('shared')} onTagClick={(k) => void noteTasks.onTagClick(k)} />
+        </>
+      )}
+      {noteTasks.tray}
+      {noteTasks.panel}
+
+      {confirmLeaveTasks && (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-sparrow-ink/30 p-4" role="dialog" aria-modal="true" aria-label="Tasks not added yet">
+          <div className="w-full max-w-md rounded-2xl border border-sparrow-rule bg-white p-5 shadow-card dark:border-sparrow-dark-border dark:bg-sparrow-dark-surface">
+            <h2 className="font-serif text-lg font-semibold text-sparrow-green dark:text-sparrow-dark-green">
+              {noteTasks.drafts.length} {noteTasks.drafts.length === 1 ? "task hasn't" : "tasks haven't"} been added yet
+            </h2>
+            <ul className="mt-2 list-disc pl-5 text-sm text-sparrow-ink dark:text-sparrow-dark-ink">
+              {noteTasks.drafts.slice(0, 5).map((d) => (
+                <li key={d.id}>{d.title}</li>
+              ))}
+            </ul>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                onClick={() => { setConfirmLeaveTasks(false); void flushAndClose(); }}
+                className="btn-ghost border border-sparrow-rule text-sm dark:border-sparrow-dark-border"
+              >
+                Keep them for later
+              </button>
+              <button
+                disabled={addingOnClose}
+                onClick={async () => {
+                  setAddingOnClose(true);
+                  const ok = await noteTasks.addAllNow();
+                  setAddingOnClose(false);
+                  setConfirmLeaveTasks(false);
+                  if (ok) void flushAndClose();
+                }}
+                className="btn-primary text-sm"
+              >
+                {addingOnClose ? 'Adding…' : 'Add them now'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {historyField && (
         <SharedNotesVersionHistory
