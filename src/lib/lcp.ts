@@ -984,6 +984,28 @@ export async function createSessionLog(input: {
   return (data as { id: string }).id;
 }
 
+/** The curriculum room (unit) Thursday Group was on at a given date: the
+ *  first Thursday log on or after that date that names a session. Used to
+ *  suggest where a mom joined the curriculum, from her move-in date. */
+export async function fetchGroupUnitOnDate(dateIso: string): Promise<number | null> {
+  const { data: log, error } = await supabase
+    .from('lcp_session_logs')
+    .select('session_id')
+    .eq('session_type', 'thursday_group')
+    .gte('session_date', dateIso)
+    .not('session_id', 'is', null)
+    .order('session_date', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (error || !log) return null;
+  const { data: session } = await supabase
+    .from('lcp_sessions')
+    .select('unit_id')
+    .eq('id', (log as { session_id: number }).session_id)
+    .maybeSingle();
+  return (session as { unit_id: number } | null)?.unit_id ?? null;
+}
+
 // Monday Mentoring is a shared record for the evening — whichever staff member
 // opens it first creates the row; everyone after reuses the same one. This is
 // what lets Finance/Life Skills/Mentoring be filled in independently by

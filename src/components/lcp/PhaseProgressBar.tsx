@@ -23,7 +23,10 @@ export function PhaseProgressBar({
   height?: 'sm' | 'md';
 }) {
   const allUnits = phases.flatMap((p) => p.units).sort((a, b) => a.sort_order - b.sort_order);
-  const programSortOrder = programUnitId
+  // No entry point set yet: show nothing done. Before 2026-12-20 a blank
+  // entry fell back to Foundation, so a mom who joined last month looked like
+  // she'd finished every room the group has covered.
+  const programSortOrder = programUnitId && joinedUnitId
     ? (allUnits.find((u) => u.id === programUnitId)?.sort_order ?? 0)
     : 0;
   const joinedSortOrder = joinedUnitId

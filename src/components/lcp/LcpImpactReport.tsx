@@ -41,6 +41,9 @@ const ink = 'text-sparrow-ink dark:text-sparrow-dark-ink';
  *  names behind every number so staff can sanity-check before filing. */
 export function LcpImpactReport({ onOpenFamily }: { onOpenFamily: (id: string) => void }) {
   const [data, setData] = useState<Loaded | null>(null);
+  // Families ticked "Not counted in impact numbers", named so it's clear
+  // they're left out on purpose.
+  const [leftOut, setLeftOut] = useState<Family[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [startYear, setStartYear] = useState(() => lastCompletedFiscalYearStart());
 
@@ -58,7 +61,10 @@ export function LcpImpactReport({ onOpenFamily }: { onOpenFamily: (id: string) =
         ]);
         // "Not counted in impact numbers" families (e.g. a staff test pilot) never enter the report.
         const families = [...active, ...past].filter((f) => !excluded.has(f.id));
-        if (!cancelled) setData({ families, children, checkins, logs: att.logs, attendance: att.attendance });
+        if (!cancelled) {
+          setLeftOut([...active, ...past].filter((f) => excluded.has(f.id)));
+          setData({ families, children, checkins, logs: att.logs, attendance: att.attendance });
+        }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load the report.');
       }
@@ -109,6 +115,20 @@ export function LcpImpactReport({ onOpenFamily }: { onOpenFamily: (id: string) =
           <p className={`text-sm ${muted}`}>
             Charity Navigator Reach and Succeed counts, in people (each parent and child). Click a name to open the family.
           </p>
+          {leftOut.length > 0 && (
+            <p className={`mt-1 text-xs ${muted}`}>
+              Not counted anywhere in this report, on purpose:{' '}
+              {leftOut.map((f, i) => (
+                <span key={f.id}>
+                  {i > 0 && ', '}
+                  <button onClick={() => onOpenFamily(f.id)} className="underline">
+                    {familyDisplayName(f)}
+                  </button>
+                </span>
+              ))}
+              . (The &ldquo;Not counted in impact numbers&rdquo; box on their General Info.)
+            </p>
+          )}
         </div>
         <label className="text-sm">
           <span className="field-label">Fiscal year</span>

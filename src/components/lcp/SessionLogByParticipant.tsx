@@ -47,7 +47,10 @@ function NoteCard({ note }: { note: StaffNoteWithSession }) {
         <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${cat ? CATEGORY_BADGE[cat] : 'text-sparrow-gray dark:text-sparrow-dark-gray'}`}>
           {categoryLabel(note)}
         </span>
-        <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{dayLabel(note.created_at)}</span>
+        <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+          {dayLabel(note.created_at)}
+          {note.author_name && ` · ${note.author_name}`}
+        </span>
       </div>
       <RichOrPlainView text={note.body} className={!expanded ? 'line-clamp-3' : ''} />
       {isLong && (
@@ -253,7 +256,10 @@ export function BucketNoteCard({ note, families }: { note: StaffNoteWithSession;
     <div className="border-t border-sparrow-rule/70 py-3 first:border-t-0 first:pt-0">
       <div className="mb-1 flex items-center gap-2">
         <span className="text-xs font-bold text-sparrow-gray dark:text-sparrow-dark-gray">{family ? familyDisplayName(family) : 'Unknown family'}</span>
-        <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{dayLabel(note.created_at)}</span>
+        <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+          {dayLabel(note.created_at)}
+          {note.author_name && ` · ${note.author_name}`}
+        </span>
       </div>
       <RichOrPlainView text={note.body} className={!expanded ? 'line-clamp-3' : ''} />
       {isLong && (

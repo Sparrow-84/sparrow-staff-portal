@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AREA_LABEL,
   ATTENDANCE_LABEL,
@@ -103,6 +103,9 @@ export function MondaySessionPanel({
   const [sessionLogId, setSessionLogId] = useState<string | null>(null);
   const [selectedBucket, setSelectedBucketRaw] = useState<MondayBucket | null>(null);
   function setSelectedBucket(bucket: MondayBucket | null) {
+    // Leaving a bucket within the autosave pause would otherwise leave a new
+    // note's last few words unsaved until she comes back to that bucket.
+    if (selectedBucket && selectedBucket !== bucket) void flushNewNotes(selectedBucket);
     setSelectedBucketRaw(bucket);
     setBucketSaveState('idle');
     setBucketSaveError(null);
@@ -121,6 +124,16 @@ export function MondaySessionPanel({
   // Last-saved copy, so the Save button only writes families whose note
   // actually changed -- notesByBucket itself is the live editable draft.
   const [savedNotesByBucket, setSavedNotesByBucket] = useState<Record<MondayBucket, Record<string, string>>>({
+    finance: {},
+    life_skills: {},
+    mentoring: {},
+  });
+  // What each note held when this screen opened. Only these notes need the
+  // explicit Save click for edits (the Operations Manager's 2026-08-25 rule).
+  // A note started in this sitting keeps autosaving until she leaves the
+  // screen. Before 2026-12-20 the first autosave made a new note count as
+  // "already saved", so everything typed after the first pause was dropped.
+  const notesAtOpen = useRef<Record<MondayBucket, Record<string, string>>>({
     finance: {},
     life_skills: {},
     mentoring: {},
@@ -206,6 +219,7 @@ export function MondaySessionPanel({
       }
       setNotesByBucket(grouped);
       setSavedNotesByBucket(structuredClone(grouped));
+      notesAtOpen.current = structuredClone(grouped);
       setBucketStatusState(await fetchBucketStatus(logId));
 
       const goalUpdates: Record<string, Goal[]> = {};
@@ -318,7 +332,8 @@ export function MondaySessionPanel({
       const drafts = notesByBucket[bucket];
       const saved = savedNotesByBucket[bucket];
       const changed = families.filter((f) => (drafts[f.id] ?? '').trim() !== (saved[f.id] ?? '').trim());
-      const blockedEdits = changed.filter((f) => requireConfirm && (saved[f.id] ?? '').trim() !== '');
+      const atOpen = notesAtOpen.current[bucket];
+      const blockedEdits = changed.filter((f) => requireConfirm && (atOpen[f.id] ?? '').trim() !== '');
       const toWrite = changed.filter((f) => !blockedEdits.includes(f));
 
       await Promise.all(
@@ -342,6 +357,45 @@ export function MondaySessionPanel({
       setBucketSaveError(e instanceof Error ? e.message : 'Could not save notes — try again.');
     }
   }
+
+  // Quietly saves a bucket's changed notes that started in this sitting (no
+  // status messages; used when switching buckets). Edits to notes that were
+  // already saved when the screen opened still wait for the Save click.
+  async function flushNewNotes(bucket: MondayBucket) {
+    if (!sessionLogId) return;
+    const drafts = notesByBucket[bucket];
+    const saved = savedNotesByBucket[bucket];
+    const atOpen = notesAtOpen.current[bucket];
+    const toWrite = families.filter(
+      (f) => (drafts[f.id] ?? '').trim() !== (saved[f.id] ?? '').trim() && (atOpen[f.id] ?? '').trim() === '',
+    );
+    if (toWrite.length === 0) return;
+    try {
+      await Promise.all(
+        toWrite.map((f) => upsertBucketNote(sessionLogId, f.id, bucket, (drafts[f.id] ?? '').trim(), currentUserId)),
+      );
+      setSavedNotesByBucket((prev) => ({
+        ...prev,
+        [bucket]: { ...prev[bucket], ...Object.fromEntries(toWrite.map((f) => [f.id, drafts[f.id] ?? ''])) },
+      }));
+    } catch {
+      // The draft stays on screen; the next autosave or Save click retries.
+    }
+  }
+
+  // Warn before the tab closes or reloads while any note has unsaved typing.
+  const hasUnsaved = (['finance', 'life_skills', 'mentoring'] as MondayBucket[]).some((b) =>
+    families.some((f) => (notesByBucket[b][f.id] ?? '').trim() !== (savedNotesByBucket[b][f.id] ?? '').trim()),
+  );
+  useEffect(() => {
+    if (!hasUnsaved) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hasUnsaved]);
 
   // Autosave the open bucket a beat after typing pauses -- the "Save ___
   // notes" button below stays as a peace-of-mind action for anyone who wants
@@ -730,7 +784,10 @@ function MondayFamilyCard({
             <ul className="space-y-2">
               {historyData.map((n) => (
                 <li key={n.id} className="border-t border-sparrow-rule/70 pt-2 first:border-t-0 first:pt-0">
-                  <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{dayLabel(n.created_at)}</p>
+                  <p className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                    {dayLabel(n.created_at)}
+                    {n.author_name && ` · ${n.author_name}`}
+                  </p>
                   <RichOrPlainView text={n.body} />
                 </li>
               ))}

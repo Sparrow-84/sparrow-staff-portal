@@ -11,12 +11,15 @@ export function LcpProgress({
   families,
   currentUserId,
   onChanged,
+  onOpenFamily,
 }: {
   phases: LcpPhaseWithUnits[];
   position: ProgramPosition | null;
   families: Family[];
   currentUserId: string;
   onChanged: () => void;
+  /** Opens the family's own Progress tab, where her entry point is set. */
+  onOpenFamily?: (familyId: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -220,9 +223,19 @@ export function LcpProgress({
               className="rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-4 py-3"
             >
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">{familyDisplayName(f)}</span>
+                <button
+                  onClick={() => onOpenFamily?.(f.id)}
+                  className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink hover:text-sparrow-green dark:hover:text-sparrow-dark-green"
+                >
+                  {familyDisplayName(f)}
+                </button>
                 {f.joined_unit_id == null && (
-                  <span className="text-[11px] italic text-sparrow-gray dark:text-sparrow-dark-gray">entry point not set</span>
+                  <button
+                    onClick={() => onOpenFamily?.(f.id)}
+                    className="text-xs font-semibold text-sparrow-green dark:text-sparrow-dark-green underline"
+                  >
+                    Set where she joined
+                  </button>
                 )}
               </div>
               <PhaseProgressBar

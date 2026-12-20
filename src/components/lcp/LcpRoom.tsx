@@ -539,6 +539,7 @@ export function LcpRoom() {
           families={families}
           currentUserId={profile?.id ?? ''}
           onChanged={load}
+          onOpenFamily={(id) => openFamily(id, 'progress')}
         />
       ) : tab === 'impact' ? (
         <LcpImpactReport onOpenFamily={(id) => openFamily(id)} />

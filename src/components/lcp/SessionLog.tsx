@@ -64,6 +64,14 @@ function todayISO() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// Monday Mentoring is one log per week, filed under that week's Monday.
+// Opening it on another day (to finish notes on Tuesday, say) used to start a
+// brand-new, empty log dated that day, so the real Monday notes looked lost.
+function weekMonday(iso: string) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
 
 function formatDate(iso: string) {
   const [y, m, d] = iso.split('-').map(Number);
@@ -338,7 +346,8 @@ export function SessionLog({ families, homeworkByFamily, currentUserId, currentU
         return;
       }
     }
-    setEntry({ sessionType: manualType, sessionDate: manualDate, eventId: null, label: SESSION_LOG_LABEL[manualType] });
+    const sessionDate = manualType === 'monday_mentoring' ? weekMonday(manualDate) : manualDate;
+    setEntry({ sessionType: manualType, sessionDate, eventId: null, label: SESSION_LOG_LABEL[manualType] });
     setShowDatePicker(false);
   }
 
@@ -398,7 +407,12 @@ export function SessionLog({ families, homeworkByFamily, currentUserId, currentU
                   <div className="mt-3">
                     {type ? (
                       <button
-                        onClick={() => setEntry({ sessionType: type, sessionDate: todayISO(), eventId: ev.id, label: ev.title })}
+                        onClick={() => setEntry({
+                          sessionType: type,
+                          sessionDate: type === 'monday_mentoring' ? weekMonday(todayISO()) : todayISO(),
+                          eventId: ev.id,
+                          label: ev.title,
+                        })}
                         className="btn-primary"
                       >
                         Log this session
@@ -460,6 +474,12 @@ export function SessionLog({ families, homeworkByFamily, currentUserId, currentU
                   </select>
                 </div>
               </div>
+              {manualType === 'monday_mentoring' && manualDate && weekMonday(manualDate) !== manualDate && (
+                <p className="mt-2 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                  Monday Mentoring is kept with that week&apos;s Monday, so this opens {formatDate(weekMonday(manualDate))}&apos;s
+                  notes.
+                </p>
+              )}
               <div className="mt-3 flex gap-2">
                 <button onClick={openManual} className="btn-primary">Continue</button>
                 <button onClick={() => setShowDatePicker(false)} className="btn-ghost">Cancel</button>

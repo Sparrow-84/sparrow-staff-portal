@@ -90,6 +90,7 @@ import {
   updateHouseholdChild,
   fetchFamilyExcludedFromImpact,
   setFamilyExcludedFromImpact,
+  fetchGroupUnitOnDate,
 } from '@/lib/lcp';
 import { money, dayLabel, dobLabel, dueLabel, isFeeOverdue, isNoteEditable, isOverdue, ageFromDob } from '@/lib/lcp-format';
 import { Drawer } from './Drawer';
@@ -600,6 +601,27 @@ function ProgressTab({
   const [newCheckinStablyHoused, setNewCheckinStablyHoused] = useState<boolean | null>(null);
   const [newCheckinNotes, setNewCheckinNotes] = useState('');
 
+  // Where she joined, when it isn't set yet: suggest the room Thursday Group
+  // was on when she moved in (or the group's current room, with no move-in date).
+  const [joinPick, setJoinPick] = useState<number | null>(null);
+  const [joinFromMoveIn, setJoinFromMoveIn] = useState(false);
+  useEffect(() => {
+    if (family.joined_unit_id != null) return;
+    let cancelled = false;
+    setJoinPick(programUnitId);
+    setJoinFromMoveIn(false);
+    if (family.move_in_date) {
+      void fetchGroupUnitOnDate(family.move_in_date.slice(0, 10)).then((unitId) => {
+        if (cancelled || unitId == null) return;
+        setJoinPick(unitId);
+        setJoinFromMoveIn(true);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [family.id, family.joined_unit_id, family.move_in_date, programUnitId]);
+
   useEffect(() => {
     void fetchAttendanceHistoryForFamily(family.id).then(setAttendanceHistory);
     void fetchOutcomeCheckins(family.id).then(setOutcomeCheckins);
@@ -743,17 +765,43 @@ function ProgressTab({
       <div>
         <span className="field-label">Curriculum entry</span>
         {family.joined_unit_id == null ? (
-          <div className="mt-1.5 flex items-center justify-between rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-cream dark:bg-sparrow-dark-surface2 px-4 py-3">
-            <p className="text-sm text-sparrow-gray dark:text-sparrow-dark-gray">
-              {familyDisplayName(family)} hasn&apos;t joined the curriculum yet.
+          <div className="mt-1.5 rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-cream dark:bg-sparrow-dark-surface2 px-4 py-3">
+            <p className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink">
+              Which room was the group on when {familyDisplayName(family)} joined? Her progress counts from there.
             </p>
-            <button
-              disabled={busy || programUnitId == null}
-              onClick={() => programUnitId && setJoinedUnit(programUnitId)}
-              className="btn-primary shrink-0"
-            >
-              Join curriculum
-            </button>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <select
+                disabled={busy}
+                value={joinPick ?? ''}
+                onChange={(e) => setJoinPick(e.target.value ? Number(e.target.value) : null)}
+                className="rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-2 py-1.5 text-sm text-sparrow-ink dark:text-sparrow-dark-ink"
+              >
+                <option value="" disabled>Choose a room…</option>
+                {phases.map((phase) => (
+                  <optgroup key={phase.id} label={phase.name}>
+                    {phase.units.map((unit) => (
+                      <option key={unit.id} value={unit.id}>
+                        {unit.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <button
+                disabled={busy || joinPick == null}
+                onClick={() => joinPick != null && setJoinedUnit(joinPick)}
+                className="btn-primary shrink-0"
+              >
+                Save
+              </button>
+            </div>
+            {joinPick != null && (
+              <p className="mt-1.5 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
+                {joinFromMoveIn
+                  ? 'Filled in from her move-in date: the room Thursday Group was on that week.'
+                  : 'Filled in with the room the group is on now.'}
+              </p>
+            )}
           </div>
         ) : (
           <div className="mt-1.5 flex items-center justify-between">
