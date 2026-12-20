@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { localDate } from '@/lib/date';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { localDate, localDateOf } from '@/lib/date';
 import { toLocalDate } from '@/lib/calendar';
 import {
   AREA_LABEL,
@@ -33,7 +33,7 @@ import {
   type ProgramFeePayment,
   PROGRAM_FEE_METHOD_LABEL,
   type Redemption,
-  type StaffNote,
+  type StaffNoteWithSession,
   type TocSpaceSlim,
   type Voucher,
 } from '@/lib/lcp-types';
@@ -67,7 +67,7 @@ import {
   fetchMessages,
   fetchProgramFeePayments,
   fetchRedemptions,
-  fetchStaffNotes,
+  fetchStaffNotesWithSession,
   fetchVouchers,
   fulfillRedemption,
   graduateFamily,
@@ -148,7 +148,7 @@ export function FamilyDetailPanel({
   const [tab, setTab] = useState<Tab>('general');
   const [homework, setHomework] = useState<Homework[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [notes, setNotes] = useState<StaffNote[]>([]);
+  const [notes, setNotes] = useState<StaffNoteWithSession[]>([]);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [redemptions, setRedemptions] = useState<Redemption[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -178,7 +178,7 @@ export function FamilyDetailPanel({
     const [hw, msg, nt, vo, red, gl, gr, fp, ha, hc, sm, cn, pw, cs] = await Promise.allSettled([
       fetchHomeworkForFamily(familyId),
       fetchMessages(familyId),
-      fetchStaffNotes(familyId),
+      fetchStaffNotesWithSession(familyId),
       fetchVouchers(familyId),
       fetchRedemptions(),
       fetchGoalsForFamily(familyId),
@@ -352,7 +352,7 @@ export function FamilyDetailPanel({
         </div>
       )}
       {tab === 'notes' && (
-        <NotesTab family={family} notes={notes} currentUserId={currentUserId} onChanged={reloadDetail} readOnly={notesReadOnly} />
+        <NotesTab family={family} notes={notes} goals={goals} currentUserId={currentUserId} onChanged={reloadDetail} readOnly={notesReadOnly} />
       )}
     </Drawer>
   );
@@ -2722,16 +2722,47 @@ function HomeworkTab({
 function NotesTab({
   family,
   notes,
+  goals,
   currentUserId,
   onChanged,
   readOnly,
 }: {
   family: Family;
-  notes: StaffNote[];
+  notes: StaffNoteWithSession[];
+  goals: Goal[];
   currentUserId: string;
   onChanged: () => void;
   readOnly?: boolean;
 }) {
+  // "Goals set this session" (2026-12-20): goals live on the Goals tab, but
+  // staff look back through notes, so each goal also shows once under the
+  // notes of the session it was set at: the latest session on or before the
+  // day it was added, within 6 days. Shown under that session's top note.
+  const { goalsForNote } = useMemo(() => {
+    const sessionDate = new Map<string, string>();
+    const topNoteOfSession = new Map<string, string>();
+    for (const n of notes) {
+      if (!n.session_log_id || !n.session_log_date) continue;
+      sessionDate.set(n.session_log_id, n.session_log_date.slice(0, 10));
+      if (!topNoteOfSession.has(n.session_log_id)) topNoteOfSession.set(n.session_log_id, n.id);
+    }
+    const dayMs = 86_400_000;
+    const out: Record<string, Goal[]> = {};
+    for (const g of goals) {
+      const added = localDateOf(new Date(g.created_at));
+      let best: { id: string; date: string } | null = null;
+      for (const [id, date] of sessionDate) {
+        if (date > added) continue;
+        if ((Date.parse(`${added}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / dayMs > 6) continue;
+        if (!best || date > best.date) best = { id, date };
+      }
+      if (!best) continue;
+      const noteId = topNoteOfSession.get(best.id)!;
+      (out[noteId] ??= []).push(g);
+    }
+    return { goalsForNote: out };
+  }, [notes, goals]);
+
   const [body, setBody] = useState('');
   const [composerKey, setComposerKey] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -2838,6 +2869,21 @@ function NotesTab({
                     )
                   )}
                 </div>
+                {goalsForNote[n.id] && (
+                  <div className="mt-2 rounded-lg bg-sparrow-gold/15 px-3 py-2">
+                    <p className="text-xs font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">Goals set this session</p>
+                    <ul className="mt-1 space-y-0.5 text-sm text-sparrow-ink dark:text-sparrow-dark-ink">
+                      {goalsForNote[n.id].map((g) => (
+                        <li key={g.id}>
+                          • {g.title}
+                          {g.status === 'met' && (
+                            <span className="text-xs text-sparrow-gray dark:text-sparrow-dark-gray"> (done)</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </>
             )}
           </li>
