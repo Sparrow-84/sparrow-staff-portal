@@ -69,6 +69,13 @@ export interface Profile {
   /** MM-DD-agnostic date of birth — drives the auto-generated yearly all-staff calendar event. */
   birthday: string | null;
   dark_mode: boolean;
+  /** Appearance (0271): light | dark | system (match my device) | scheduled (set times). Undefined until 0271 runs. */
+  theme_mode?: 'light' | 'dark' | 'system' | 'scheduled' | null;
+  /** "HH:MM" or "HH:MM:SS". Dark starts at theme_dark_from and ends at theme_dark_until. */
+  theme_dark_from?: string | null;
+  theme_dark_until?: string | null;
+  /** Settings → "Hide weekends on my phone" (0271). */
+  hide_weekends_phone?: boolean;
   /** "I'm away" (0265): while today is between these dates, away_cover_id gets their volunteer bells and chats. */
   away_from?: string | null;
   away_until?: string | null;

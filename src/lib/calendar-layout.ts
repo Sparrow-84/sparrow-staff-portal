@@ -74,11 +74,11 @@ export function getWeekBars(multiDay: CalendarEvent[], week: Date[]): MultiDayBa
     const { start: evStart, end: evEnd } = eventDateRange(ev);
     if (evEnd < weekStart || evStart > weekEnd) continue;
     let startCol = 0;
-    for (let c = 0; c < 7; c++) {
+    for (let c = 0; c < weekDates.length; c++) {
       if (weekDates[c] >= evStart) { startCol = c; break; }
     }
-    let endCol = 6;
-    for (let c = 6; c >= 0; c--) {
+    let endCol = weekDates.length - 1;
+    for (let c = weekDates.length - 1; c >= 0; c--) {
       if (weekDates[c] <= evEnd) { endCol = c; break; }
     }
     raw.push({
@@ -98,7 +98,7 @@ export function getWeekBars(multiDay: CalendarEvent[], week: Date[]): MultiDayBa
     const endCol = bar.startCol + bar.span - 1;
     let lane = 0;
     for (;; lane++) {
-      if (!lanes[lane]) lanes[lane] = new Array(7).fill(false);
+      if (!lanes[lane]) lanes[lane] = new Array(weekDates.length).fill(false);
       let free = true;
       for (let c = bar.startCol; c <= endCol; c++) {
         if (lanes[lane][c]) { free = false; break; }
@@ -110,9 +110,9 @@ export function getWeekBars(multiDay: CalendarEvent[], week: Date[]): MultiDayBa
   });
 }
 
-/** How many bar lanes each of the 7 columns actually needs (highest used lane + 1). */
-export function laneDepthByColumn(bars: MultiDayBar[]): number[] {
-  const depth = new Array(7).fill(0);
+/** How many bar lanes each day column actually needs (highest used lane + 1). */
+export function laneDepthByColumn(bars: MultiDayBar[], cols = 7): number[] {
+  const depth = new Array(cols).fill(0);
   for (const b of bars) {
     for (let c = b.startCol; c < b.startCol + b.span; c++) depth[c] = Math.max(depth[c], b.lane + 1);
   }

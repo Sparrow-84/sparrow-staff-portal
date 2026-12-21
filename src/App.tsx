@@ -3,7 +3,7 @@ import { useAuth } from './auth/AuthContext';
 import { Login } from './pages/Login';
 import { AppShell } from './components/AppShell';
 import { initOneSignal, loginOneSignal, logoutOneSignal } from './lib/push';
-import { applyTheme } from './lib/theme';
+import { prefsFromProfile, startThemeWatcher } from './lib/theme';
 
 initOneSignal();
 
@@ -26,9 +26,11 @@ export function App() {
     if (!session) logoutOneSignal();
   }, [session]);
 
+  // Appearance: Light / Dark / Match my device / Set times (Settings → General).
   useEffect(() => {
-    if (profile) applyTheme(profile.dark_mode);
-  }, [profile?.id, profile?.dark_mode]);
+    if (!profile) return;
+    return startThemeWatcher(prefsFromProfile(profile));
+  }, [profile?.id, profile?.dark_mode, profile?.theme_mode, profile?.theme_dark_from, profile?.theme_dark_until]);
 
   if (loading) return <Splash message="Loading…" />;
   if (!session) return <Login />;

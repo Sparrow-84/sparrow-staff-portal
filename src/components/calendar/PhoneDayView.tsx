@@ -38,6 +38,8 @@ interface Props {
   onShowTasks?: () => void;
   onChangeDate: (date: string) => void;
   onClose: () => void;
+  /** Settings → "Hide weekends on my phone": Mon–Fri strip; swiping skips Sat/Sun. */
+  hideWeekends?: boolean;
 }
 
 const HOUR_PX = 56;
@@ -60,7 +62,13 @@ function hourLabel(h: number): string {
  * Full-screen, hour-by-hour view of one day for phones. Opened by tapping a day in a month
  * grid. Swipe left/right (or the arrows) to move a day; tap an event for its details.
  */
-export function PhoneDayView({ date, items, tasks, onShowTasks, onChangeDate, onClose }: Props) {
+export function PhoneDayView({ date, items, tasks, onShowTasks, onChangeDate, onClose, hideWeekends = false }: Props) {
+  // Next/previous day, skipping the weekend when it's hidden.
+  const step = (from: string, dir: 1 | -1) => {
+    let d = addDaysISO(from, dir);
+    if (hideWeekends) while ([0, 6].includes(dateFromISO(d).getDay())) d = addDaysISO(d, dir);
+    return d;
+  };
   const reducedMotion = usePrefersReducedMotion();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => new Date());
@@ -84,8 +92,8 @@ export function PhoneDayView({ date, items, tasks, onShowTasks, onChangeDate, on
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose();
-      if (e.key === 'ArrowLeft') onChangeDate(addDaysISO(date, -1));
-      if (e.key === 'ArrowRight') onChangeDate(addDaysISO(date, 1));
+      if (e.key === 'ArrowLeft') onChangeDate(step(date, -1));
+      if (e.key === 'ArrowRight') onChangeDate(step(date, 1));
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -94,8 +102,9 @@ export function PhoneDayView({ date, items, tasks, onShowTasks, onChangeDate, on
   // Week strip (Sun–Sat) around the selected day.
   const weekDays = useMemo(() => {
     const start = addDaysISO(date, -dateFromISO(date).getDay());
-    return Array.from({ length: 7 }, (_, i) => addDaysISO(start, i));
-  }, [date]);
+    const all = Array.from({ length: 7 }, (_, i) => addDaysISO(start, i));
+    return hideWeekends ? all.slice(1, 6) : all;
+  }, [date, hideWeekends]);
 
   const { allDayItems, timedSlots } = useMemo(() => {
     const onDay = items.filter((it) => it.startDate <= date && it.endDate >= date);
@@ -157,7 +166,7 @@ export function PhoneDayView({ date, items, tasks, onShowTasks, onChangeDate, on
     const t = e.changedTouches[0];
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) onChangeDate(addDaysISO(date, dx < 0 ? 1 : -1));
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) onChangeDate(step(date, dx < 0 ? 1 : -1));
   }
 
   const heading = selected.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
@@ -189,7 +198,7 @@ export function PhoneDayView({ date, items, tasks, onShowTasks, onChangeDate, on
           )}
         </div>
 
-        <div className="mt-1 grid grid-cols-7">
+        <div className={`mt-1 grid ${hideWeekends ? 'grid-cols-5' : 'grid-cols-7'}`}>
           {weekDays.map((d) => {
             const dd = dateFromISO(d);
             const isSel = d === date;
@@ -220,9 +229,9 @@ export function PhoneDayView({ date, items, tasks, onShowTasks, onChangeDate, on
         </div>
 
         <div className="mt-1 flex items-center gap-1">
-          <button onClick={() => onChangeDate(addDaysISO(date, -1))} className={navBtn} aria-label="Previous day">‹</button>
+          <button onClick={() => onChangeDate(step(date, -1))} className={navBtn} aria-label="Previous day">‹</button>
           <h2 className="min-w-0 flex-1 truncate text-center font-serif text-lg font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">{heading}</h2>
-          <button onClick={() => onChangeDate(addDaysISO(date, 1))} className={navBtn} aria-label="Next day">›</button>
+          <button onClick={() => onChangeDate(step(date, 1))} className={navBtn} aria-label="Next day">›</button>
         </div>
       </div>
 

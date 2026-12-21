@@ -2,9 +2,16 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth/AuthContext';
 import { updateMyProfile, normalizeSchedule } from '@/lib/team';
 import { checkPushSubscription, getPushPermission, pushDiagnostics, requestPushPermissionTimed } from '@/lib/push';
-import { applyTheme } from '@/lib/theme';
 import type { ScheduleBlock } from '@/lib/types';
 import { AwaySettings } from '@/components/AwaySettings';
+import { AppearanceSettings, PhoneCalendarSettings } from '@/components/settings/GeneralSettings';
+
+type SettingsTab = 'profile' | 'general' | 'timeoff';
+const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
+  { id: 'profile', label: 'My profile' },
+  { id: 'general', label: 'General' },
+  { id: 'timeoff', label: 'Time off' },
+];
 import {
   fetchGoogleCalendarSyncStatus, regenerateExportToken, setGoogleImportUrl, exportFeedUrl, syncGoogleCalendarImportNow,
 } from '@/lib/googleCalendarSync';
@@ -50,6 +57,14 @@ function maskGcalUrl(url: string): string {
 
 export function SettingsView() {
   const { profile, patchProfile } = useAuth();
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(() => {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('sparrow.settingsTab') : null;
+    return saved === 'general' || saved === 'timeoff' ? saved : 'profile';
+  });
+  function pickTab(t: SettingsTab) {
+    setSettingsTab(t);
+    window.localStorage.setItem('sparrow.settingsTab', t);
+  }
 
   // Profile fields
   const [blurb, setBlurb] = useState('');
@@ -64,7 +79,6 @@ export function SettingsView() {
   const [pushHint, setPushHint] = useState<string | null>(null);
   const [pushAsking, setPushAsking] = useState(false);
   const [pushDetails, setPushDetails] = useState<string | null>(null);
-  const [darkMode, setDarkMode] = useState(false);
 
   // Google Calendar sync (Design Session E)
   const [gcalExportToken, setGcalExportToken] = useState<string | null>(null);
@@ -85,7 +99,6 @@ export function SettingsView() {
     if (!profile) return;
     setPushEnabled(profile.push_enabled ?? true);
     setPushBlocked(getPushPermission() === 'denied');
-    setDarkMode(profile.dark_mode ?? false);
     setBlurb(profile.blurb ?? '');
     const { month, day } = splitBirthday(profile.birthday);
     setBirthMonth(month);
@@ -220,9 +233,28 @@ export function SettingsView() {
       <h1 className="font-serif text-2xl font-semibold">Settings</h1>
       <p className="mt-1 text-sm text-sparrow-gray dark:text-sparrow-dark-gray">Preferences for {profile.full_name}.</p>
 
-      <div className="mt-8 space-y-4">
+      <div role="tablist" aria-label="Settings sections" className="mt-6 inline-flex rounded-xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-1 text-sm">
+        {SETTINGS_TABS.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={settingsTab === t.id}
+            onClick={() => pickTab(t.id)}
+            className={`rounded-lg px-3.5 py-1.5 font-medium transition ${
+              settingsTab === t.id
+                ? 'bg-sparrow-green text-white'
+                : 'text-sparrow-gray dark:text-sparrow-dark-gray hover:text-sparrow-ink dark:hover:text-sparrow-dark-ink'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-6 space-y-4">
 
         {/* My Profile */}
+        {settingsTab === 'profile' && (
         <section className="rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card">
           <h2 className="mb-3 text-sm font-semibold text-sparrow-ink dark:text-sparrow-dark-ink">My Profile</h2>
           <p className="mb-4 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
@@ -362,10 +394,16 @@ export function SettingsView() {
             {profileSaving ? 'Saving…' : 'Save profile'}
           </button>
         </section>
+        )}
+
+        {/* Time off */}
+        {settingsTab === 'timeoff' && <AwaySettings />}
+
+        {settingsTab === 'general' && (<>
+        <AppearanceSettings />
+        <PhoneCalendarSettings />
 
         {/* Push notifications */}
-        <AwaySettings />
-
         <section className="rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -571,40 +609,7 @@ export function SettingsView() {
           </div>
         </section>
 
-        {/* Dark mode */}
-        <section className="flex items-start justify-between gap-4 rounded-2xl border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface p-4 shadow-card">
-          <div>
-            <p className="text-sm font-medium text-sparrow-ink dark:text-sparrow-dark-ink">Dark mode</p>
-            <p className="mt-0.5 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">
-              Applies across the whole staff dashboard, just for you.
-            </p>
-          </div>
-          <button
-            role="switch"
-            aria-checked={darkMode}
-            onClick={async () => {
-              const next = !darkMode;
-              setDarkMode(next);
-              applyTheme(next);
-              try {
-                await updateMyProfile(profile!.id, { dark_mode: next });
-                patchProfile({ dark_mode: next });
-              } catch {
-                setDarkMode(!next);
-                applyTheme(!next);
-              }
-            }}
-            className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition ${
-              darkMode ? 'bg-sparrow-green' : 'bg-sparrow-rule dark:bg-sparrow-dark-border'
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
-                darkMode ? 'left-[1.375rem]' : 'left-0.5'
-              }`}
-            />
-          </button>
-        </section>
+        </>)}
       </div>
     </div>
   );

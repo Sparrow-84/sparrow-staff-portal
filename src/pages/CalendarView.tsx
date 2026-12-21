@@ -427,8 +427,15 @@ export function CalendarView() {
   for (const arr of singleDayByDate.values()) arr.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
 
   // Group days into week rows for spanning bar rendering
-  const weeks: Date[][] = [];
-  for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+  const allWeeks: Date[][] = [];
+  for (let i = 0; i < days.length; i += 7) allWeeks.push(days.slice(i, i + 7));
+  // Settings → General → "Hide weekends on my phone": Mon–Fri only, so each day is bigger.
+  const hideWeekends = isPhone && !!profile?.hide_weekends_phone;
+  const weeks: Date[][] = hideWeekends
+    ? allWeeks.map((w) => w.filter((d) => d.getDay() !== 0 && d.getDay() !== 6))
+    : allWeeks;
+  const dowLabels = hideWeekends ? DOW.slice(1, 6) : DOW;
+  const gridCols = hideWeekends ? 'grid-cols-5' : 'grid-cols-7';
 
   // Multi-day bars per week row: lanes are packed per week (see getWeekBars), so a bar
   // later in the week no longer leaves an empty lane above earlier days.
@@ -645,8 +652,8 @@ export function CalendarView() {
           <>
             <div className="border-l border-t border-sparrow-rule dark:border-sparrow-dark-border">
               {/* Day-of-week headers */}
-              <div className="grid grid-cols-7">
-                {DOW.map(d => (
+              <div className={`grid ${gridCols}`}>
+                {dowLabels.map(d => (
                   <div key={d} className="border-b border-r border-sparrow-rule dark:border-sparrow-dark-border bg-sparrow-mist dark:bg-sparrow-dark-surface2 px-2 py-1.5 text-center text-xs font-semibold text-sparrow-gray dark:text-sparrow-dark-gray">
                     {d}
                   </div>
@@ -658,12 +665,12 @@ export function CalendarView() {
                 const bars = getWeekBars(visibleMultiDay, week);
                 // Each lane is 20px bar + 2px gap; 4px top margin before the first lane.
                 // Reserve space per day, only as deep as that day's bars actually go.
-                const laneDepth = laneDepthByColumn(bars);
+                const laneDepth = laneDepthByColumn(bars, week.length);
 
                 return (
                   // position:relative so absolutely-positioned bars anchor to this row
                   <div key={wi} className="relative">
-                    <div className="grid grid-cols-7">
+                    <div className={`grid ${gridCols}`}>
                       {week.map((day, col) => {
                         const dStr = localISO(day);
                         const inMonth = day.getMonth() === month;
@@ -768,8 +775,8 @@ export function CalendarView() {
                         They sit just below the day numbers; each cell reserves a spacer
                         as deep as its own bars. Hover/tap lights up the whole event. */}
                     {bars.map(bar => {
-                      const leftPct = (bar.startCol / 7) * 100;
-                      const widthPct = (bar.span / 7) * 100;
+                      const leftPct = (bar.startCol / week.length) * 100;
+                      const widthPct = (bar.span / week.length) * 100;
                       const topPx = DAY_NUMBER_ROW_PX + 4 + bar.lane * 22;
                       const range = eventDateRange(bar.event);
                       const rangeLabel = formatDateRange(range.start, range.end);
@@ -893,6 +900,7 @@ export function CalendarView() {
           onShowTasks={toggleDeadlines}
           onChangeDate={setDayViewDate}
           onClose={closeDayView}
+          hideWeekends={hideWeekends}
         />
       )}
       {calTooltip && <CalTooltip s={calTooltip} />}
