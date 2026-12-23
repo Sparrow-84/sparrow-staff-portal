@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { TOTAL_SESSIONS } from '@/lib/lcp-types';
 import { createFamily } from '@/lib/lcp';
+import { START_DATE_RULE } from '@/lib/lcp-format';
 import { Drawer } from './Drawer';
 import { useRequiredFields } from '@/hooks/useRequiredFields';
 
@@ -16,6 +17,7 @@ export function AddFamilyPanel({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [session, setSession] = useState(1);
+  const [startDate, setStartDate] = useState('');
   const [emergencyContact, setEmergencyContact] = useState('');
   const [adultName, setAdultName] = useState('');
   const [adultPhone, setAdultPhone] = useState('');
@@ -28,6 +30,7 @@ export function AddFamilyPanel({
       setName('');
       setEmail('');
       setSession(1);
+      setStartDate('');
       setEmergencyContact('');
       setAdultName('');
       setAdultPhone('');
@@ -42,6 +45,7 @@ export function AddFamilyPanel({
   const { missingMessage, validate, fieldClass, fieldError, clear, reset: resetValidation } = useRequiredFields([
     { key: 'fam-name', label: 'Household name', valid: name.trim().length > 0 },
     { key: 'fam-email', label: 'Sign-in email', valid: emailValid },
+    { key: 'fam-start', label: 'Onboarding start', valid: startDate.length > 0 },
     { key: 'fam-adult-name', label: "Mother's name", valid: adultName.trim().length > 0 },
     { key: 'fam-emergency', label: 'Emergency contact', valid: emergencyContact.trim().length > 0 },
   ]);
@@ -66,6 +70,7 @@ export function AddFamilyPanel({
         login_email: email,
         current_session_number: Math.max(1, Math.min(TOTAL_SESSIONS, session)),
         emergency_contact_notes: emergencyContact,
+        onboarding_start_date: startDate,
         adult: { full_name: adultName, phone: adultPhone },
         children,
       });
@@ -126,6 +131,21 @@ export function AddFamilyPanel({
             contact email — no separate email needed below. It's also the allowlist — only
             this address can register for this family. One login per family.
           </p>
+        </div>
+
+        <div>
+          <label className="field-label field-label-required" htmlFor="fam-start">
+            Onboarding start
+          </label>
+          <input
+            id="fam-start"
+            type="date"
+            className={fieldClass('fam-start')}
+            value={startDate}
+            onChange={(e) => { setStartDate(e.target.value); clear('fam-start'); }}
+          />
+          {fieldError('fam-start') && <p className="mt-1 text-xs text-priority-p1">{fieldError('fam-start')}</p>}
+          <p className="mt-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">{START_DATE_RULE}</p>
         </div>
 
         <div>

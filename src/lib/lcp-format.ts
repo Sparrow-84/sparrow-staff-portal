@@ -11,6 +11,29 @@ function parseLocalDate(iso: string): Date {
   return new Date(y, m - 1, d);
 }
 
+// ── THE LCP START-DATE RULE (decided 2026-12-23) ─────────────────────
+// A family's start date ("Onboarding start") is the day of her FIRST LCP
+// meeting, NOT her move-in date. She starts attending right after she signs
+// her intake paperwork, so the intake date is normally the start date. During onboarding she is already attending
+// meetings and doing curriculum work, so attendance and the Impact Report's
+// 6-month count run from this date. The move-in date stays its own field:
+// that's when her contract with Sparrow begins.
+// Required on Add family. NEVER required to save an edit: LCP staff must always
+// be able to update a current family (Susanna 12-23); a missing date only shows
+// a reminder + a list flag. Without one, fall back to the move-in date, then to
+// the day the record was created (see familyStartIso).
+export const START_DATE_RULE =
+  "Her intake date: she starts attending LCP meetings right after signing intake. Not her move-in date. Attendance and the Impact Report count from this day.";
+
+/** The family's start date as "YYYY-MM-DD", per START_DATE_RULE above. */
+export function familyStartIso(f: { onboarding_start_date: string | null; move_in_date: string | null; created_at: string }): string {
+  if (f.onboarding_start_date) return f.onboarding_start_date;
+  if (f.move_in_date) return f.move_in_date;
+  // created_at is a UTC timestamp: take its LOCAL calendar day, never slice it.
+  const d = new Date(f.created_at);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function dobLabel(iso: string): string {
   return parseLocalDate(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 }

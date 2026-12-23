@@ -234,6 +234,8 @@ export interface FamilyInput {
   login_email: string;
   current_session_number: number;
   emergency_contact_notes: string;
+  /** "YYYY-MM-DD", required: the day of her first LCP meeting (START_DATE_RULE in lcp-format). */
+  onboarding_start_date: string;
   adult: { full_name: string; phone: string };
   children: string[];
 }
@@ -245,8 +247,8 @@ export interface FamilyInput {
  * register in the participant portal. Full LCP staff only (RLS: families_write).
  * `display_name` is the household's last name/label (not an individual's name) —
  * the mother's own name lives on the household adult record created here too.
- * Onboarding start date isn't collected here — it's just this row's created_at,
- * i.e. today, the day the LCP Director actually adds them.
+ * Onboarding start date is REQUIRED here (decided 2026-12-23): the day of her first
+ * LCP meeting, not her move-in date. See START_DATE_RULE in lcp-format.
  */
 export async function createFamily(input: FamilyInput): Promise<void> {
   const { data, error } = await supabase
@@ -256,6 +258,7 @@ export async function createFamily(input: FamilyInput): Promise<void> {
       login_email: input.login_email.trim().toLowerCase(),
       current_session_number: input.current_session_number,
       emergency_contact_notes: input.emergency_contact_notes.trim(),
+      onboarding_start_date: input.onboarding_start_date,
     })
     .select('id')
     .single();

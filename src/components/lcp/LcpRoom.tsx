@@ -445,6 +445,8 @@ export function LcpRoom() {
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${FAMILY_STATUS[f.status].chip}`}>
                         {FAMILY_STATUS[f.status].label}
                       </span>
+                      {!f.onboarding_start_date && <span className="rounded-full bg-sparrow-cream dark:bg-sparrow-gold/15 px-2 py-0.5 text-[10px] font-bold text-sparrow-gold">⚑ No start date</span>}
+                      {!f.move_in_date && <span className="rounded-full bg-sparrow-cream dark:bg-sparrow-gold/15 px-2 py-0.5 text-[10px] font-bold text-sparrow-gold">⚑ No move-in date</span>}
                     </div>
                     {f.program_end_date && (
                       <p className="mt-0.5 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">Program ended {dayLabel(f.program_end_date)}</p>
@@ -474,6 +476,11 @@ export function LcpRoom() {
                         {complianceFollowUps.has(f.id) && (
                           <span className="rounded-full bg-sparrow-cream dark:bg-sparrow-gold/15 px-2 py-0.5 text-[10px] font-bold text-sparrow-gold">
                             ⚑ Follow-up
+                          </span>
+                        )}
+                        {!f.onboarding_start_date && (
+                          <span className="rounded-full bg-sparrow-cream dark:bg-sparrow-gold/15 px-2 py-0.5 text-[10px] font-bold text-sparrow-gold" title="Add her Onboarding start date on the family's General Info tab">
+                            ⚑ No start date
                           </span>
                         )}
                       </div>

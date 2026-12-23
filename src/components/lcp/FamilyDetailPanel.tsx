@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { localDate, localDateOf } from '@/lib/date';
-import { toLocalDate } from '@/lib/calendar';
 import {
   AREA_LABEL,
   ATTENDANCE_LABEL,
@@ -92,7 +91,7 @@ import {
   setFamilyExcludedFromImpact,
   fetchGroupUnitOnDate,
 } from '@/lib/lcp';
-import { money, dayLabel, dobLabel, dueLabel, isFeeOverdue, isNoteEditable, isOverdue, ageFromDob } from '@/lib/lcp-format';
+import { money, dayLabel, dobLabel, dueLabel, isFeeOverdue, isNoteEditable, isOverdue, ageFromDob, familyStartIso, START_DATE_RULE } from '@/lib/lcp-format';
 import { Drawer } from './Drawer';
 import { StaffThread } from './StaffThread';
 import { useRequiredFields } from '@/hooks/useRequiredFields';
@@ -2022,11 +2021,13 @@ function GeneralInfoView({
         <div className="rounded-xl bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-3">
           <span className="field-label">Onboarding start</span>
           <p className="text-sm text-sparrow-ink dark:text-sparrow-dark-ink">
-            {dayLabel(family.onboarding_start_date ?? family.created_at)}
-            {family.onboarding_start_date && (
-              <span className="ml-1 text-xs text-sparrow-gray dark:text-sparrow-dark-gray">(set by staff)</span>
-            )}
+            {dayLabel(familyStartIso(family))}
           </p>
+          {!family.onboarding_start_date && (
+            <p className="mt-1 text-xs font-medium text-sparrow-gold">
+              Not set yet: using {family.move_in_date ? 'the move-in date' : 'the day this profile was created'}. Click Edit to add it.
+            </p>
+          )}
         </div>
         <div className="rounded-xl bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-3">
           <span className="field-label">Program end date</span>
@@ -2095,7 +2096,7 @@ function GeneralInfoEdit({
   const [adultPhone, setAdultPhone] = useState(adult?.phone ?? '');
   const [adultDob, setAdultDob] = useState(adult?.date_of_birth ?? '');
   const [emergencyContact, setEmergencyContact] = useState(family.emergency_contact_notes ?? '');
-  const [onboardingStartDate, setOnboardingStartDate] = useState(family.onboarding_start_date ?? toLocalDate(family.created_at));
+  const [onboardingStartDate, setOnboardingStartDate] = useState(family.onboarding_start_date ?? '');
   const [moveInDate, setMoveInDate] = useState(family.move_in_date ?? '');
   const [programEndDate, setProgramEndDate] = useState(family.program_end_date ?? '');
   const [spaceId, setSpaceId] = useState(family.toc_space_id ?? '');
@@ -2134,12 +2135,7 @@ function GeneralInfoEdit({
       if (emergencyContact !== (family.emergency_contact_notes ?? '')) patch.emergency_contact_notes = emergencyContact.trim() || null;
       if (moveInDate !== (family.move_in_date ?? '')) patch.move_in_date = moveInDate || null;
       if (spaceId !== (family.toc_space_id ?? '')) patch.toc_space_id = spaceId || null;
-      // Defaults to created_at's date in the field above, so "unchanged" means it still
-      // matches whichever of onboarding_start_date/created_at was showing -- an empty
-      // field means "clear the override, go back to showing created_at" (null), not
-      // literally blank.
-      const onboardingDefault = family.onboarding_start_date ?? toLocalDate(family.created_at);
-      if (onboardingStartDate !== onboardingDefault) patch.onboarding_start_date = onboardingStartDate || null;
+      if (onboardingStartDate !== (family.onboarding_start_date ?? '')) patch.onboarding_start_date = onboardingStartDate || null;
       if (programEndDate !== (family.program_end_date ?? '')) patch.program_end_date = programEndDate || null;
       if (Object.keys(patch).length > 0) await updateFamily(family.id, patch);
       if (excludedFromImpact !== null && excluded !== excludedFromImpact) {
@@ -2221,16 +2217,18 @@ function GeneralInfoEdit({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-3">
-          <span className="field-label">Onboarding start</span>
+          <label htmlFor={`onboarding-start-${family.id}`} className="field-label">Onboarding start</label>
           <input
+            id={`onboarding-start-${family.id}`}
             type="date"
             value={onboardingStartDate}
             onChange={(e) => setOnboardingStartDate(e.target.value)}
-            className="mt-0.5 w-full rounded-lg border border-sparrow-rule dark:border-sparrow-dark-border bg-white dark:bg-sparrow-dark-surface px-2 py-1 text-sm"
+            className={`mt-0.5 w-full rounded-lg border ${onboardingStartDate ? 'border-sparrow-rule dark:border-sparrow-dark-border' : 'border-sparrow-gold'} bg-white dark:bg-sparrow-dark-surface px-2 py-1 text-sm`}
           />
-          <p className="mt-1 text-[11px] text-sparrow-gray dark:text-sparrow-dark-gray">
-            Defaults to when this profile was created — override only if she actually joined LCP earlier (or later) than that.
-          </p>
+          {!onboardingStartDate && (
+            <p className="mt-1 text-xs font-medium text-sparrow-gold">Not set yet. You can still save other changes.</p>
+          )}
+          <p className="mt-1 text-[11px] text-sparrow-gray dark:text-sparrow-dark-gray">{START_DATE_RULE}</p>
         </div>
         <div className="rounded-xl bg-sparrow-mist dark:bg-sparrow-dark-surface2 p-3">
           <span className="field-label">Program end date</span>

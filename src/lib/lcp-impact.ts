@@ -13,7 +13,7 @@
 //              year if born on or before that year's last day.
 
 import type { AttendanceStatus, Family, HouseholdChild, OutcomeCheckin, SessionLogType } from './lcp-types';
-import { checkinDueIso, checkinWindowOpensIso } from './lcp-format';
+import { checkinDueIso, checkinWindowOpensIso, familyStartIso } from './lcp-format';
 
 export const REACH_MIN_MONTHS = 6;
 export const REACH_MIN_ATTENDANCE = 0.8;
@@ -173,7 +173,7 @@ export function computeImpactReport(input: {
   const succeed: SucceedRow[] = [];
 
   for (const f of families) {
-    const enrollStartIso = f.onboarding_start_date ?? f.created_at.slice(0, 10);
+    const enrollStartIso = familyStartIso(f);
     const exitIso = f.active ? null : f.program_end_date;
     if (!f.active && !exitIso) {
       missingExitDate.push(f);

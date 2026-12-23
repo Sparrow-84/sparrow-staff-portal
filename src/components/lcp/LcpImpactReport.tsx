@@ -7,7 +7,7 @@ import {
   fetchImpactAttendance,
   fetchImpactExcludedFamilyIds,
 } from '@/lib/lcp';
-import { dayLabel } from '@/lib/lcp-format';
+import { dayLabel, familyStartIso } from '@/lib/lcp-format';
 import {
   IMPACT_DEFINITIONS,
   SUCCEED_OUTCOME_LABEL,
@@ -80,7 +80,7 @@ export function LcpImpactReport({ onOpenFamily }: { onOpenFamily: (id: string) =
     const currentStart = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
     let earliest = lastCompletedFiscalYearStart();
     for (const f of data?.families ?? []) {
-      const iso = f.onboarding_start_date ?? f.created_at.slice(0, 10);
+      const iso = familyStartIso(f);
       const [y, m] = iso.split('-').map(Number);
       earliest = Math.min(earliest, m >= 7 ? y : y - 1);
     }
